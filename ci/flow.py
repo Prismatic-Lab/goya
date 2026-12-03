@@ -5,7 +5,7 @@ screenshot: settings in English (System = emulator's en-US) and Persian, the key
 touchpad in use (key + space drag, expanded and compact) in light and dark, the mic states; checks hold-to-repeat
 backspace and space still work, and that the touchpad really moved the cursor. Exits 1 on a crash."""
 import os, re, subprocess, sys, time, xml.etree.ElementTree as ET
-API = sys.argv[1] if len(sys.argv) > 1 else "x"
+API = sys.argv[1] if len(sys.argv) > 1 else "34"   # Amir 2026-12-03: test on API 34 (Android 14) only
 OUT = f"shots/api{API}"
 os.makedirs(OUT, exist_ok=True)
 PKG = "com.sivr.goya"
