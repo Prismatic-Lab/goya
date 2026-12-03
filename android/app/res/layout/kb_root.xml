@@ -23,7 +23,7 @@
           app:chipIcon="@drawable/ms_translate" app:chipIconTint="?attr/colorPrimary"
           app:chipIconSize="18dp" app:chipBackgroundColor="?attr/goyaKeyColor"
           app:chipStrokeWidth="0dp" app:ensureMinTouchTargetSize="true"
-          android:contentDescription="زبان تشخیص"/>
+          android:contentDescription="@string/kb_lang_desc"/>
       <LinearLayout android:id="@+id/kb_preview"
           android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1"
           android:layout_marginLeft="6dp" android:layout_marginRight="2dp"
@@ -43,7 +43,7 @@
           android:layout_width="48dp" android:layout_height="48dp"
           android:insetTop="0dp" android:insetBottom="0dp" android:insetLeft="0dp" android:insetRight="0dp"
           android:padding="12dp" app:icon="@drawable/ms_settings" app:iconTint="?attr/colorOnSurfaceVariant"
-          android:contentDescription="تنظیمات گویا"/>
+          android:contentDescription="@string/kb_settings_desc"/>
     </LinearLayout>
 
     <!-- middle: [globe / collapse] [ MIC ] [backspace / enter] -->
@@ -55,12 +55,12 @@
             style="@style/Widget.Goya.Key.Function"
             android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
             android:layout_marginBottom="4dp" app:icon="@drawable/ms_language"
-            android:contentDescription="کیبورد دیگر"/>
+            android:contentDescription="@string/kb_globe_desc"/>
         <com.google.android.material.button.MaterialButton android:id="@+id/kb_collapse"
             style="@style/Widget.Goya.Key.Function"
             android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
             android:layout_marginTop="4dp" app:icon="@drawable/ms_keyboard_arrow_down"
-            android:contentDescription="جمع کردن کیبورد"/>
+            android:contentDescription="@string/kb_collapse_desc"/>
       </LinearLayout>
 
       <FrameLayout android:id="@+id/kb_micbox"
@@ -75,7 +75,7 @@
             android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_gravity="center" app:srcCompat="@drawable/ms_mic" app:maxImageSize="40dp"
             app:shapeAppearanceOverlay="@style/Shape.Goya.Mic" app:elevation="2dp"
-            android:contentDescription="میکروفون"/>
+            android:contentDescription="@string/kb_mic_desc"/>
       </FrameLayout>
 
       <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
@@ -84,12 +84,12 @@
             style="@style/Widget.Goya.Key.Function"
             android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
             android:layout_marginBottom="4dp" app:icon="@drawable/ms_backspace"
-            android:contentDescription="پاک کردن"/>
+            android:contentDescription="@string/kb_back_desc"/>
         <com.google.android.material.button.MaterialButton android:id="@+id/kb_enter"
             style="@style/Widget.Goya.Key.Action"
             android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
             android:layout_marginTop="4dp" app:icon="@drawable/ms_keyboard_return"
-            android:contentDescription="اینتر"/>
+            android:contentDescription="@string/kb_enter_desc"/>
       </LinearLayout>
     </LinearLayout>
 
@@ -98,11 +98,19 @@
         android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="8dp"
         android:orientation="horizontal"/>
 
-    <com.google.android.material.button.MaterialButton android:id="@+id/kb_space"
-        style="@style/Widget.Goya.Key"
-        android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="8dp"
-        android:text="فاصله" android:textSize="14sp" android:textColor="?attr/colorOnSurfaceVariant"
-        android:contentDescription="فاصله"/>
+    <!-- bottom row: [cursor touchpad] [space (hold or drag = touchpad too)] -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="8dp"
+        android:orientation="horizontal">
+      <com.google.android.material.button.MaterialButton android:id="@+id/kb_pad"
+          style="@style/Widget.Goya.Key.Pad"
+          android:layout_width="56dp" android:layout_height="48dp" android:layout_marginRight="8dp"
+          android:contentDescription="@string/kb_pad_desc"/>
+      <com.google.android.material.button.MaterialButton android:id="@+id/kb_space"
+          style="@style/Widget.Goya.Key"
+          android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
+          android:text="@string/kb_space" android:textSize="14sp" android:textColor="?attr/colorOnSurfaceVariant"
+          android:contentDescription="@string/kb_space_desc"/>
+    </LinearLayout>
   </LinearLayout>
 
   <!-- ===================== collapsed: one thin bar ===================== -->
@@ -113,18 +121,22 @@
     <com.google.android.material.button.MaterialButton android:id="@+id/kc_expand"
         style="@style/Widget.Goya.Key.Function"
         android:layout_width="48dp" android:layout_height="48dp" android:layout_marginRight="4dp"
-        app:icon="@drawable/ms_keyboard_arrow_up" android:contentDescription="باز کردن کیبورد"/>
+        app:icon="@drawable/ms_keyboard_arrow_up" android:contentDescription="@string/kb_expand_desc"/>
     <com.google.android.material.button.MaterialButton android:id="@+id/kc_globe"
         style="@style/Widget.Goya.Key.Function"
         android:layout_width="48dp" android:layout_height="48dp"
-        app:icon="@drawable/ms_language" android:contentDescription="کیبورد دیگر"/>
+        app:icon="@drawable/ms_language" android:contentDescription="@string/kb_globe_desc"/>
+    <com.google.android.material.button.MaterialButton android:id="@+id/kc_pad"
+        style="@style/Widget.Goya.Key.Pad"
+        android:layout_width="48dp" android:layout_height="48dp" android:layout_marginLeft="4dp"
+        android:contentDescription="@string/kb_pad_desc"/>
     <com.google.android.material.card.MaterialCardView android:id="@+id/kc_mic"
         style="@style/Widget.Material3.CardView.Filled"
         android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
         android:layout_marginLeft="8dp" android:layout_marginRight="8dp"
         android:clickable="true" android:focusable="true"
         app:shapeAppearanceOverlay="@style/Shape.Goya.Pill" app:cardElevation="0dp"
-        android:contentDescription="میکروفون">
+        android:contentDescription="@string/kb_mic_desc">
       <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
           android:gravity="center" android:orientation="horizontal" android:layoutDirection="rtl"
           android:paddingLeft="10dp" android:paddingRight="10dp">
@@ -141,10 +153,10 @@
     <com.google.android.material.button.MaterialButton android:id="@+id/kc_enter"
         style="@style/Widget.Goya.Key.Action"
         android:layout_width="56dp" android:layout_height="48dp" android:layout_marginRight="4dp"
-        android:textSize="13sp" app:icon="@drawable/ms_keyboard_return" android:contentDescription="اینتر"/>
+        android:textSize="13sp" app:icon="@drawable/ms_keyboard_return" android:contentDescription="@string/kb_enter_desc"/>
     <com.google.android.material.button.MaterialButton android:id="@+id/kc_back"
         style="@style/Widget.Goya.Key.Function"
         android:layout_width="52dp" android:layout_height="48dp"
-        app:icon="@drawable/ms_backspace" android:contentDescription="پاک کردن"/>
+        app:icon="@drawable/ms_backspace" android:contentDescription="@string/kb_back_desc"/>
   </LinearLayout>
 </LinearLayout>

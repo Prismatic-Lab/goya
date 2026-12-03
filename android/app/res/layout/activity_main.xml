@@ -2,16 +2,16 @@
 <androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:layoutDirection="rtl" android:background="?attr/colorSurface" android:fitsSystemWindows="true">
+    android:layoutDirection="locale" android:background="?attr/colorSurface" android:fitsSystemWindows="true">
 
   <com.google.android.material.appbar.AppBarLayout android:id="@+id/appbar"
       android:layout_width="match_parent" android:layout_height="wrap_content"
       android:fitsSystemWindows="true" app:liftOnScroll="true">
     <com.google.android.material.appbar.MaterialToolbar android:id="@+id/toolbar"
         android:layout_width="match_parent" android:layout_height="?attr/actionBarSize"
-        app:title="گویا" app:subtitle="کیبورد صوتی آفلاین"
+        app:title="@string/app_name" app:subtitle="@string/app_subtitle"
         app:navigationIcon="@drawable/ms_mic" app:navigationIconTint="?attr/colorPrimary"
-        app:navigationContentDescription="گویا"/>
+        app:navigationContentDescription="@string/app_name"/>
   </com.google.android.material.appbar.AppBarLayout>
 
   <androidx.core.widget.NestedScrollView android:id="@+id/scroll"
@@ -36,24 +36,24 @@
               android:layout_marginStart="16dp" android:orientation="vertical">
             <TextView android:id="@+id/hero_title" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:textAppearance="?attr/textAppearanceTitleLarge" android:textColor="?attr/colorOnPrimaryContainer"
-                android:text="تایپ با صدا، بدون اینترنت"/>
+                android:text="@string/hero_title"/>
             <TextView android:id="@+id/hero_sub" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorOnPrimaryContainer"
-                android:text="صدا فقط روی همین گوشی پردازش می‌شود."/>
+                android:text="@string/hero_sub_local"/>
           </LinearLayout>
         </LinearLayout>
       </com.google.android.material.card.MaterialCardView>
 
-      <TextView style="@style/Goya.SectionTitle" android:id="@+id/setup_title" android:text="راه‌اندازی"/>
+      <TextView style="@style/Goya.SectionTitle" android:id="@+id/setup_title" android:text="@string/setup"/>
       <LinearLayout android:id="@+id/steps" android:layout_width="match_parent" android:layout_height="wrap_content"
           android:orientation="vertical"/>
 
-      <TextView style="@style/Goya.SectionTitle" android:text="امتحان کنید"/>
+      <TextView style="@style/Goya.SectionTitle" android:text="@string/try_it"/>
       <com.google.android.material.textfield.TextInputLayout android:id="@+id/test_layout"
           style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
           android:layout_width="match_parent" android:layout_height="wrap_content"
-          android:hint="اینجا را لمس کنید و با گویا حرف بزنید"
+          android:hint="@string/test_hint"
           app:startIconDrawable="@drawable/ms_edit_note">
         <com.google.android.material.textfield.TextInputEditText android:id="@+id/test_field"
             android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -61,7 +61,7 @@
             android:textDirection="anyRtl"/>
       </com.google.android.material.textfield.TextInputLayout>
 
-      <TextView style="@style/Goya.SectionTitle" android:text="مدل زبان"/>
+      <TextView style="@style/Goya.SectionTitle" android:text="@string/section_model"/>
       <com.google.android.material.card.MaterialCardView style="@style/Widget.Material3.CardView.Outlined"
           android:layout_width="match_parent" android:layout_height="wrap_content" app:cardCornerRadius="20dp">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
@@ -69,13 +69,13 @@
           <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
               android:paddingLeft="16dp" android:paddingRight="16dp" android:paddingBottom="4dp"
               android:textAppearance="?attr/textAppearanceBodySmall" android:textColor="?attr/colorOnSurfaceVariant"
-              android:text="روی هر مدل بزنید تا انتخاب شود؛ برای حذف از گوشی، نگه دارید."/>
+              android:text="@string/model_list_hint"/>
           <LinearLayout android:id="@+id/model_list" android:layout_width="match_parent" android:layout_height="wrap_content"
               android:orientation="vertical"/>
         </LinearLayout>
       </com.google.android.material.card.MaterialCardView>
 
-      <TextView style="@style/Goya.SectionTitle" android:text="کیبورد"/>
+      <TextView style="@style/Goya.SectionTitle" android:text="@string/section_keyboard"/>
       <com.google.android.material.card.MaterialCardView style="@style/Widget.Material3.CardView.Outlined"
           android:layout_width="match_parent" android:layout_height="wrap_content" app:cardCornerRadius="20dp">
         <LinearLayout android:id="@+id/settings_list" android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -83,11 +83,11 @@
           <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
               android:paddingLeft="16dp" android:paddingRight="16dp" android:paddingTop="8dp"
               android:textAppearance="?attr/textAppearanceBodyLarge" android:textColor="?attr/colorOnSurface"
-              android:text="حالت کیبورد هنگام باز شدن"/>
+              android:text="@string/kb_mode_title"/>
           <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
               android:paddingLeft="16dp" android:paddingRight="16dp"
               android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorOnSurfaceVariant"
-              android:text="کامل: میکروفون بزرگ و ردیف نشانه‌ها · جمع: یک نوار باریک"/>
+              android:text="@string/kb_mode_sub"/>
           <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/mode_group"
               android:layout_width="match_parent" android:layout_height="wrap_content"
               android:layout_marginLeft="16dp" android:layout_marginRight="16dp" android:layout_marginTop="8dp"
@@ -96,18 +96,47 @@
             <com.google.android.material.button.MaterialButton android:id="@+id/mode_last"
                 style="@style/Widget.Goya.Segment"
                 android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                android:text="آخرین حالت"/>
+                android:text="@string/kb_mode_last"/>
             <com.google.android.material.button.MaterialButton android:id="@+id/mode_expanded"
                 style="@style/Widget.Goya.Segment"
                 android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                android:text="کامل"/>
+                android:text="@string/kb_mode_expanded"/>
             <com.google.android.material.button.MaterialButton android:id="@+id/mode_collapsed"
                 style="@style/Widget.Goya.Segment"
                 android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                android:text="جمع"/>
+                android:text="@string/kb_mode_collapsed"/>
           </com.google.android.material.button.MaterialButtonToggleGroup>
           <com.google.android.material.divider.MaterialDivider android:layout_width="match_parent" android:layout_height="wrap_content"
               android:layout_marginTop="4dp" android:layout_marginBottom="4dp" app:dividerInsetStart="16dp" app:dividerInsetEnd="16dp"/>
+        </LinearLayout>
+      </com.google.android.material.card.MaterialCardView>
+
+      <TextView style="@style/Goya.SectionTitle" android:text="@string/section_language"/>
+      <com.google.android.material.card.MaterialCardView style="@style/Widget.Material3.CardView.Outlined"
+          android:layout_width="match_parent" android:layout_height="wrap_content" app:cardCornerRadius="20dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:paddingTop="12dp" android:paddingBottom="12dp">
+          <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+              android:paddingLeft="16dp" android:paddingRight="16dp"
+              android:textAppearance="?attr/textAppearanceBodyMedium" android:textColor="?attr/colorOnSurfaceVariant"
+              android:text="@string/ui_lang_sub"/>
+          <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/lang_group"
+              android:layout_width="match_parent" android:layout_height="wrap_content"
+              android:layout_marginLeft="16dp" android:layout_marginRight="16dp" android:layout_marginTop="8dp"
+              app:singleSelection="true" app:selectionRequired="true">
+            <com.google.android.material.button.MaterialButton android:id="@+id/lang_system"
+                style="@style/Widget.Goya.Segment"
+                android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:text="@string/ui_lang_system"/>
+            <com.google.android.material.button.MaterialButton android:id="@+id/lang_fa"
+                style="@style/Widget.Goya.Segment"
+                android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:text="فارسی"/>
+            <com.google.android.material.button.MaterialButton android:id="@+id/lang_en"
+                style="@style/Widget.Goya.Segment"
+                android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:text="English"/>
+          </com.google.android.material.button.MaterialButtonToggleGroup>
         </LinearLayout>
       </com.google.android.material.card.MaterialCardView>
 

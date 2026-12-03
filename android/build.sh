@@ -7,8 +7,8 @@
 # (--key-pass is omitted on purpose: apksigner reads a second line when both point at one file; PKCS12 key pw = store pw)
 set -e
 cd $(dirname $0)
-VERSION_NAME=0.3.0
-VERSION_CODE=3
+VERSION_NAME=0.3.1
+VERSION_CODE=4
 T=${TOOLS:-/workspace/work/android}
 JAVA=$T/jdk/bin; AAPT2=$T/armtools/build-tools/aapt2
 AJAR=$T/plat/android-34/android.jar; LIB=$T/bt/android-14/lib

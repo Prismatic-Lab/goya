@@ -20,8 +20,14 @@ import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.ExtractedText;
+import android.view.inputmethod.ExtractedTextRequest;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
+import android.util.Log;
+import android.view.ViewConfiguration;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -35,6 +41,7 @@ import com.google.android.material.color.DynamicColors;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.shape.ShapeAppearanceModel;
+import com.sivr.goya.Lang;
 import com.sivr.goya.MainActivity;
 import com.sivr.goya.Prefs;
 import com.sivr.goya.R;
@@ -50,7 +57,16 @@ import org.json.JSONObject;
  * The voice keyboard (Material 3, follows the wallpaper colors on Android 12+, light/dark with the system):
  * live text as composing text plus a live preview, and the few keys needed to fix it up. Two layouts:
  * expanded (large mic FAB, language chip, preview/status, a punctuation row that follows the recognition language,
- * space) and collapsed (one thin bar: expand, globe, mic pill, enter, backspace). The last layout is remembered.
+ * touchpad + space) and collapsed (one thin bar: expand, globe, touchpad, mic pill, enter, backspace). The last layout
+ * is remembered. UI language follows the app setting (Lang); the view is rebuilt when it changes.
+ *
+ * Cursor touchpad (since 0.3.1): a small trackpad key (both layouts), or a long-press / sideways drag on space, moves
+ * the cursor like a laptop trackpad: relative to how far the finger travels (CursorTouchpad: ~9dp per character,
+ * ~20dp per line, mild acceleration for fast swipes), tracking the finger anywhere until it lifts, with a haptic tick
+ * per step. Left/right are VISUAL:
+ * the logical direction comes from the text around the cursor (CursorBidi), so in Persian dragging right moves
+ * toward the start of the sentence. Characters move with setSelection over whole graphemes; lines use DPAD
+ * up/down (only in multi-line fields, never past the first/last character so focus can't jump to another field).
  */
 public class GoyaIme extends InputMethodService implements Engine.Callback, ModelStore.Listener {
     private static final int ST_IDLE = 0, ST_LISTENING = 1, ST_FINISHING = 2;
@@ -85,6 +101,8 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
     private LevelBars cLevels;
     private MaterialButton cEnterBtn;
 
+    private CursorTouchpad pad;
+    private String builtLang = "";
     private ValueAnimator breath, shapeAnim;
     private float level, breathV;
     private float micCorner = -1;
@@ -118,13 +136,15 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
 
     @Override public View onCreateInputView() {
         stopBreath();
-        tc = DynamicColors.wrapContextIfAvailable(new ContextThemeWrapper(this, R.style.Theme_Goya_Keyboard));
+        builtLang = Lang.tag(this);
+        tc = DynamicColors.wrapContextIfAvailable(new ContextThemeWrapper(Lang.wrap(this), R.style.Theme_Goya_Keyboard));
         root = buildView();
         return root;
     }
 
     @Override public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
+        if (root != null && !builtLang.equals(Lang.tag(this))) setInputView(onCreateInputView());   // UI language changed
         composing = false;
         prefix = null;
         setCollapsed(prefs.startCollapsed(), false);
@@ -143,6 +163,7 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
             setState(ST_IDLE);
         }
         composing = false;
+        if (pad != null) pad.end();
         stopBreath();
         super.onFinishInputView(finishingInput);
     }
@@ -156,6 +177,8 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
 
     private int c(int attr) { return MaterialColors.getColor(tc, attr, 0xFF808080); }
     private int dp(float v) { return Ui.dp(this, v); }
+    private String s(int id) { return tc.getString(id); }
+    private String s(int id, Object... a) { return tc.getString(id, a); }
 
     /** Gesture-nav strip under the keyboard gets the keyboard's surface color (no black band). */
     @SuppressWarnings("deprecation")
@@ -205,7 +228,8 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
             punctRow.addView(k);
             bind(k, new Runnable() { public void run() { typePunct(k.getText().toString()); } });
         }
-        bind(v.findViewById(R.id.kb_space), new Runnable() { public void run() { commit(" "); } });
+        setupSpace(v.findViewById(R.id.kb_space));
+        setupPadKey(v.findViewById(R.id.kb_pad));
 
         // collapsed
         v.findViewById(R.id.kc_expand).setOnClickListener(new View.OnClickListener() { public void onClick(View b) { haptic(b); setCollapsed(false, true); } });
@@ -220,6 +244,7 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
         cEnterBtn = v.findViewById(R.id.kc_enter);
         bind(cEnterBtn, new Runnable() { public void run() { pressEnter(); } });
         setupBackspace(v.findViewById(R.id.kc_back));
+        setupPadKey(v.findViewById(R.id.kc_pad));
 
         halo1.setBackground(Ui.circle(c(R.attr.colorError)));
         halo2.setBackground(Ui.circle(c(R.attr.colorError)));
@@ -228,6 +253,9 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
         micCorner = -1;
         applyMode();
         updatePunctRow();
+
+        if (pad != null) pad.end();
+        pad = new CursorTouchpad(getResources().getDisplayMetrics().density, padTarget);
         return v;
     }
 
@@ -290,6 +318,168 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
             }
             return false;
         }});
+    }
+
+    // ---------------------------------------------------------------- cursor touchpad
+
+    /** Trackpad key: touching it starts the touchpad; the finger is tracked (even outside the key) until it lifts. */
+    private void setupPadKey(View k) {
+        if (k == null) return;
+        k.setOnTouchListener(new View.OnTouchListener() { public boolean onTouch(View view, MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    if (Build.VERSION.SDK_INT >= 21 && view.getBackground() != null) view.getBackground().setHotspot(e.getX(), e.getY());
+                    view.getParent().requestDisallowInterceptTouchEvent(true);
+                    haptic(view);
+                    pad.start(view, e.getRawX(), e.getRawY(), e.getEventTime(), multiLine());
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    for (int i = 0; i < e.getHistorySize(); i++) {
+                        float hx = e.getHistoricalX(i) + e.getRawX() - e.getX(), hy = e.getHistoricalY(i) + e.getRawY() - e.getY();
+                        pad.move(hx, hy, e.getHistoricalEventTime(i));
+                    }
+                    pad.move(e.getRawX(), e.getRawY(), e.getEventTime());
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    pad.end();
+                    return true;
+            }
+            return false;
+        }});
+    }
+
+    /** Space: a tap types a space; holding it (350 ms) or dragging it sideways turns it into the touchpad
+     *  (like Gboard's space-bar cursor, and up/down moves lines too). */
+    private void setupSpace(final View k) {
+        final float slop = Math.max(ViewConfiguration.get(this).getScaledTouchSlop(), dp(10));
+        final float[] down = new float[2];
+        final Runnable hold = new Runnable() { public void run() {
+            if (!k.isPressed() || pad.active()) return;
+            haptic(k);
+            pad.start(k, down[0], down[1], android.os.SystemClock.uptimeMillis(), multiLine());
+        }};
+        k.setOnTouchListener(new View.OnTouchListener() { public boolean onTouch(View view, MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    if (Build.VERSION.SDK_INT >= 21 && view.getBackground() != null) view.getBackground().setHotspot(e.getX(), e.getY());
+                    view.setPressed(true);
+                    view.getParent().requestDisallowInterceptTouchEvent(true);
+                    down[0] = e.getRawX(); down[1] = e.getRawY();
+                    h.postDelayed(hold, 350);
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    if (!pad.active() && Math.abs(e.getRawX() - down[0]) > slop) {
+                        h.removeCallbacks(hold);
+                        haptic(view);
+                        // start from here, not from the down point: no jump by the slop distance
+                        pad.start(view, e.getRawX(), e.getRawY(), e.getEventTime(), multiLine());
+                    }
+                    pad.move(e.getRawX(), e.getRawY(), e.getEventTime());
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    h.removeCallbacks(hold);
+                    view.setPressed(false);
+                    if (pad.active()) pad.end();
+                    else { haptic(view); runKey(new Runnable() { public void run() { commit(" "); } }); }
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                    h.removeCallbacks(hold);
+                    view.setPressed(false);
+                    pad.end();
+                    return true;
+            }
+            return false;
+        }});
+    }
+
+    /** Active touchpad look: the key stays pressed and gets a primary outline until the finger lifts. */
+    private void padActive(View host, boolean on) {
+        if (host == null) return;
+        host.setPressed(on);
+        if (host instanceof MaterialButton) {
+            MaterialButton b = (MaterialButton) host;
+            b.setStrokeColor(Ui.csl(c(on ? R.attr.colorPrimary : R.attr.colorOutlineVariant)));
+            b.setStrokeWidth(on ? dp(2) : (host.getId() == R.id.kb_space ? 0 : dp(1)));
+        }
+    }
+
+    private boolean multiLine() {
+        EditorInfo ei = getCurrentInputEditorInfo();
+        return ei != null && (ei.inputType & android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0;
+    }
+
+    private final CursorTouchpad.Target padTarget = new CursorTouchpad.Target() {
+        public void onPadStart(View host) {
+            padActive(host, true);
+            // live dictation owns the composing text: finish it first, the cursor moves once it is final
+            if (state == ST_LISTENING) { afterStop = null; stopListening(); }
+        }
+        public void onPadEnd(View host, int steps) { padActive(host, false); Log.i("Goya", "touchpad: " + steps + " steps"); }
+        public void tick(View host) {
+            if (host != null && prefs.haptic()) host.performHapticFeedback(Build.VERSION.SDK_INT >= 27
+                    ? HapticFeedbackConstants.TEXT_HANDLE_MOVE : HapticFeedbackConstants.CLOCK_TICK,
+                    HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+        }
+        public boolean step(int axis, int dir) { return state == ST_IDLE && (axis == 0 ? stepChar(dir > 0) : stepLine(dir > 0)); }
+    };
+
+    /** One user-perceived character visually left/right (see CursorBidi for the bidi rule). */
+    private boolean stepChar(boolean visualRight) {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return false;
+        if (composing) { ic.finishComposingText(); composing = false; prefix = null; }
+        CharSequence before = null, after = null, selected = null;
+        int selStart = -1, selEnd = -1;
+        if (Build.VERSION.SDK_INT >= 31) {
+            android.view.inputmethod.SurroundingText st = ic.getSurroundingText(64, 64, 0);
+            if (st != null && st.getText() != null && st.getSelectionStart() >= 0) {
+                CharSequence t = st.getText();
+                int a = Math.min(st.getSelectionStart(), st.getSelectionEnd()), b = Math.max(st.getSelectionStart(), st.getSelectionEnd());
+                before = t.subSequence(0, a); after = t.subSequence(b, t.length()); selected = t.subSequence(a, b);
+                if (st.getOffset() >= 0) { selStart = st.getOffset() + a; selEnd = st.getOffset() + b; }
+            }
+        }
+        if (before == null) {
+            before = ic.getTextBeforeCursor(64, 0);
+            after = ic.getTextAfterCursor(64, 0);
+            selected = ic.getSelectedText(0);
+        }
+        if (selStart < 0) {
+            ExtractedTextRequest req = new ExtractedTextRequest();
+            ExtractedText et = null;
+            try { et = ic.getExtractedText(req, 0); } catch (Exception ignored) {}
+            if (et != null && et.selectionStart >= 0) {
+                selStart = et.startOffset + Math.min(et.selectionStart, et.selectionEnd);
+                selEnd = et.startOffset + Math.max(et.selectionStart, et.selectionEnd);
+            }
+        }
+        int dir = CursorBidi.logicalDir(before, after, visualRight, arabicPunct());
+        if (selStart < 0) {
+            // position unknown (unusual editor): let the editor move visually itself
+            if (dir < 0 ? (before == null || before.length() == 0) : (after == null || after.length() == 0)) return false;
+            sendDownUpKeyEvents(visualRight ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT);
+            return true;
+        }
+        if (selected != null && selected.length() > 0 || selEnd > selStart) {
+            int p = dir < 0 ? selStart : selEnd;   // first step collapses a selection toward the drag
+            return ic.setSelection(p, p);
+        }
+        int n = dir < 0 ? CursorBidi.clusterBefore(before) : CursorBidi.clusterAfter(after);
+        if (n == 0) return false;
+        int p = selStart + dir * n;
+        return ic.setSelection(p, p);
+    }
+
+    /** One line up/down with DPAD keys (the editor knows its own line layout). Single-line fields: nothing. */
+    private boolean stepLine(boolean down) {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null || !multiLine()) return false;
+        if (composing) { ic.finishComposingText(); composing = false; prefix = null; }
+        CharSequence edge = down ? ic.getTextAfterCursor(1, 0) : ic.getTextBeforeCursor(1, 0);
+        if (edge == null || edge.length() == 0) return false;   // never let DPAD move focus out of the field
+        sendDownUpKeyEvents(down ? KeyEvent.KEYCODE_DPAD_DOWN : KeyEvent.KEYCODE_DPAD_UP);
+        return true;
     }
 
     // ---------------------------------------------------------------- keys
@@ -401,12 +591,12 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
         String label = null;
         if (!noEnterAction && !multiLine) {
             switch (action) {
-                case EditorInfo.IME_ACTION_GO: label = "برو"; break;
-                case EditorInfo.IME_ACTION_SEARCH: label = "جستجو"; break;
-                case EditorInfo.IME_ACTION_SEND: label = "ارسال"; break;
-                case EditorInfo.IME_ACTION_NEXT: label = "بعدی"; break;
-                case EditorInfo.IME_ACTION_DONE: label = "تمام"; break;
-                case EditorInfo.IME_ACTION_PREVIOUS: label = "قبلی"; break;
+                case EditorInfo.IME_ACTION_GO: label = s(R.string.enter_go); break;
+                case EditorInfo.IME_ACTION_SEARCH: label = s(R.string.enter_search); break;
+                case EditorInfo.IME_ACTION_SEND: label = s(R.string.enter_send); break;
+                case EditorInfo.IME_ACTION_NEXT: label = s(R.string.enter_next); break;
+                case EditorInfo.IME_ACTION_DONE: label = s(R.string.enter_done); break;
+                case EditorInfo.IME_ACTION_PREVIOUS: label = s(R.string.enter_prev); break;
             }
         }
         setEnter(enterBtn, label);
@@ -465,7 +655,7 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
         ModelCatalog.Entry e = ModelCatalog.find(prefs.model());
         String l = prefs.lang();
         if (e != null && !l.isEmpty() && !("," + e.langs + ",").contains("," + l + ",")) { prefs.setLang(""); l = ""; }
-        langChip.setText(Prefs.langName(l));
+        langChip.setText(Prefs.langName(tc, l));
         langChip.setVisibility(e != null && e.langs.contains(",") ? View.VISIBLE : View.GONE);
     }
 
@@ -510,24 +700,24 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
         ModelStore store = ModelStore.get(this);
         String model = prefs.model();
         if (state == ST_LISTENING) {
-            setPreview(curLang.isEmpty() ? "در حال شنیدن…" : "در حال شنیدن… (" + Prefs.langName(curLang) + ")", PV_HINT, false);
+            setPreview(curLang.isEmpty() ? s(R.string.st_listening) : s(R.string.st_listening_lang, Prefs.langName(tc, curLang)), PV_HINT, false);
             status.setTextColor(c(R.attr.colorError));
         } else if (state == ST_FINISHING) {
-            setPreview("در حال نهایی کردن متن…", PV_HINT, false);
+            setPreview(s(R.string.st_finishing), PV_HINT, false);
         } else if (!store.isReady(model)) {
             ModelStore.State s = store.state(model);
             if (s.status == ModelStore.DOWNLOADING || s.status == ModelStore.INSTALLING) {
                 int pct = s.total > 0 ? (int) (100 * s.done / s.total) : 0;
-                setPreview("در حال دانلود مدل… " + Ui.faDigits(String.valueOf(pct)) + "٪", PV_HINT, true);
+                setPreview(s(R.string.st_downloading, Ui.num(tc, pct)), PV_HINT, true);
             } else {
-                setPreview("مدل گفتار دانلود نشده — برای دانلود بزنید", PV_ACTION, true);
+                setPreview(s(R.string.st_no_model), PV_ACTION, true);
             }
         } else if (!micAllowed()) {
-            setPreview("اجازه میکروفون لازم است — بزنید", PV_ACTION, true);
+            setPreview(s(R.string.st_need_mic), PV_ACTION, true);
         } else if (engine.isLoading()) {
-            setPreview("در حال آماده‌سازی موتور…", PV_HINT, false);
+            setPreview(s(R.string.st_loading), PV_HINT, false);
         } else {
-            setPreview("برای گفتن، میکروفون را بزنید", PV_HINT, false);
+            setPreview(s(R.string.st_ready), PV_HINT, false);
         }
         updateMicViews();
     }
@@ -546,15 +736,15 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
         String lbl = "";
         if (active) {
             bg = c(R.attr.colorError); fg = c(R.attr.colorOnError);
-            lbl = state == ST_LISTENING ? "در حال شنیدن…" : "…";
+            lbl = state == ST_LISTENING ? s(R.string.st_listening) : "…";
         } else if (!usable) {
             bg = c(R.attr.colorTertiaryContainer); fg = c(R.attr.colorOnTertiaryContainer);
             if (!store.isReady(model)) {
                 ModelStore.State st = store.state(model);
                 lbl = (st.status == ModelStore.DOWNLOADING || st.status == ModelStore.INSTALLING)
-                        ? "دانلود مدل " + Ui.faDigits(String.valueOf(st.total > 0 ? (int) (100 * st.done / st.total) : 0)) + "٪"
-                        : "دانلود مدل";
-            } else lbl = "اجازه میکروفون";
+                        ? s(R.string.pill_downloading, Ui.num(tc, st.total > 0 ? (int) (100 * st.done / st.total) : 0))
+                        : s(R.string.pill_download);
+            } else lbl = s(R.string.pill_need_mic);
         } else {
             bg = c(R.attr.colorPrimary); fg = c(R.attr.colorOnPrimary);
         }
@@ -570,7 +760,7 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
         cLevels.setVisibility(state == ST_LISTENING ? View.VISIBLE : View.GONE);
         cLevels.setActive(state == ST_LISTENING && collapsed);
         cMic.setAlpha(state == ST_FINISHING ? 0.7f : 1f);
-        cMic.setContentDescription(active ? "توقف" : "میکروفون");
+        cMic.setContentDescription(s(active ? R.string.kb_stop_desc : R.string.kb_mic_desc));
 
         // expanded FAB
         if (mic != null) {
@@ -581,7 +771,7 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
             mic.setRippleColor(Ui.csl((ffg & 0x00FFFFFF) | 0x33000000));
             mic.setImageResource(active ? R.drawable.ms_stop : R.drawable.ms_mic);
             mic.setAlpha(state == ST_FINISHING ? 0.6f : 1f);
-            mic.setContentDescription(active ? "توقف" : "میکروفون");
+            mic.setContentDescription(s(active ? R.string.kb_stop_desc : R.string.kb_mic_desc));
             morphMic(active ? 48 : 28);
             levels.setVisibility(state == ST_LISTENING ? View.VISIBLE : View.GONE);
             levels.setActive(state == ST_LISTENING && !collapsed);
@@ -682,11 +872,11 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
         setState(ST_IDLE);
         if (error != null && status != null) {
             if (error.equals("model-missing") || error.equals("model-corrupt")) {
-                setPreview(error.equals("model-corrupt") ? "فایل مدل خراب است — دوباره دانلود کنید" : "مدل گفتار دانلود نشده — برای دانلود بزنید", PV_ACTION, true);
+                setPreview(s(error.equals("model-corrupt") ? R.string.st_model_corrupt : R.string.st_no_model), PV_ACTION, true);
             } else if (error.equals("mic-permission")) {
-                setPreview("اجازه میکروفون لازم است — بزنید", PV_ACTION, true);
+                setPreview(s(R.string.st_need_mic), PV_ACTION, true);
             } else {
-                setPreview("میکروفون در دسترس نیست (شاید برنامه دیگری از آن استفاده می‌کند)", PV_ERROR, false);
+                setPreview(s(R.string.st_mic_busy), PV_ERROR, false);
             }
         }
         Runnable a = afterStop;

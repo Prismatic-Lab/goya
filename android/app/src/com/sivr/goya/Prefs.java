@@ -33,30 +33,53 @@ public final class Prefs {
         return "last".equals(d) ? "collapsed".equals(kbMode()) : "collapsed".equals(d);
     }
 
-    public static String langName(String code) {
+    /** App/keyboard UI language: "" = follow the device, "fa" or "en". */
+    public String uiLang() { return p.getString("ui_lang", ""); }
+    public void setUiLang(String l) { p.edit().putString("ui_lang", l).commit(); }
+
+    /** Name of a recognition language in the UI language (the chip shows "English" in both UIs, as before). */
+    public static String langName(Context c, String code) {
+        if ("en".equals(code)) return "English";
+        int id = langRes(code);
+        return id == 0 ? code : c.getString(id);
+    }
+
+    /** Model title in the UI language, from its languages ("fa,en" -> "Persian + English"). */
+    public static String modelTitle(Context c, ModelCatalog.Entry e) {
+        if (e.langs.isEmpty()) return e.title;
+        StringBuilder b = new StringBuilder();
+        for (String l : e.langs.split(",")) {
+            if (b.length() > 0) b.append(c.getString(R.string.lang_join));
+            int id = langRes(l);
+            b.append(id == 0 ? l : c.getString(id));
+        }
+        return b.toString();
+    }
+
+    static int langRes(String code) {
         switch (code) {
-            case "": return "خودکار";
-            case "fa": return "فارسی";
-            case "en": return "English";
-            case "ar": return "عربی";
-            case "tr": return "ترکی";
-            case "az": return "آذری";
-            case "ru": return "روسی";
-            case "uk": return "اوکراینی";
-            case "es": return "اسپانیایی";
-            case "it": return "ایتالیایی";
-            case "pt": return "پرتغالی";
-            case "fr": return "فرانسوی";
-            case "de": return "آلمانی";
-            case "hi": return "هندی";
-            case "mr": return "مراتی";
-            case "ur": return "اردو";
-            case "id": return "اندونزیایی";
-            case "ms": return "مالایی";
-            case "uz": return "ازبکی";
-            case "km": return "خمری";
-            case "zh": return "چینی";
-            default: return code;
+            case "": return R.string.lang_auto;
+            case "fa": return R.string.lang_fa;
+            case "en": return R.string.lang_en;
+            case "ar": return R.string.lang_ar;
+            case "tr": return R.string.lang_tr;
+            case "az": return R.string.lang_az;
+            case "ru": return R.string.lang_ru;
+            case "uk": return R.string.lang_uk;
+            case "es": return R.string.lang_es;
+            case "it": return R.string.lang_it;
+            case "pt": return R.string.lang_pt;
+            case "fr": return R.string.lang_fr;
+            case "de": return R.string.lang_de;
+            case "hi": return R.string.lang_hi;
+            case "mr": return R.string.lang_mr;
+            case "ur": return R.string.lang_ur;
+            case "id": return R.string.lang_id;
+            case "ms": return R.string.lang_ms;
+            case "uz": return R.string.lang_uz;
+            case "km": return R.string.lang_km;
+            case "zh": return R.string.lang_zh;
+            default: return 0;
         }
     }
 }

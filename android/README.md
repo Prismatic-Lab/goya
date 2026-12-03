@@ -1,4 +1,4 @@
-# گویا (Goya) — offline Persian voice keyboard for Android — v0.3.0
+# گویا (Goya) — offline Persian voice keyboard for Android — v0.3.1
 
 An Android input method (IME) that types what you say, fully on-device, using Telegram's open-source speech engine
 [tinyasr](https://github.com/dkaraush/tinyasr) (Zipformer2 transducer, int4, streaming with live re-decodes, Silero VAD,
@@ -23,6 +23,24 @@ punctuation and capitalization). Package `com.sivr.goya`, minSdk 24, arm64-v8a o
   light + dark (follows the system), **DynamicColors** (wallpaper colors on Android 12+); below 12 a tonal-spot
   fallback scheme generated from the brand seed `#5B3FD6` (`res/values*/themes.xml`). Material Symbols (rounded)
   vector icons (`res/drawable/ms_*.xml`), Vazirmatn font on every text.
+- **Cursor touchpad (since 0.3.1, `ime/CursorTouchpad`, `ime/CursorBidi`).** A small trackpad key, the size of the
+  other keys (expanded: left of space, 56x48dp; compact bar: between 🌐 and the mic, 48dp), styled as a quiet M3
+  surface (surfaceContainerHighest, hairline outline, trackpad glyph; while in use it stays pressed with a 2dp primary
+  outline). Works like a laptop trackpad: RELATIVE movement, the cursor moves in proportion to finger travel, about
+  one character per 9dp sideways and one line per 20dp up/down, with mild acceleration for fast swipes (up to 2x);
+  no spring-back, no knob. Once touched it tracks the finger anywhere (over the keys or the screen) until it lifts.
+  Space works the same when dragged sideways or held 350 ms (a tap still types a space). A haptic tick
+  (TEXT_HANDLE_MOVE) per step; at a text edge extra travel is dropped. Left/right are **visual**: the strong
+  character the cursor would cross decides the logical direction (in Persian, moving right goes toward the start of
+  the sentence), neutrals/digits are skipped, an RTL|LTR boundary falls back to the line's direction. Characters move
+  by `setSelection` over whole graphemes (letter + harakat, ZWNJ, emoji); position from `getSurroundingText` (API 31+)
+  or `getExtractedText`; if an editor reports neither, DPAD left/right (the editor's own visual movement). Lines use
+  DPAD up/down, only in multi-line fields and never at the first/last character (so focus can't jump to another
+  field). A selection collapses toward the movement on the first step. Using it while listening finalizes the text.
+- **App language (since 0.3.1, `Lang`).** Settings → App language: System / فارسی / English. Applied by hand with
+  `createConfigurationContext` (activity `attachBaseContext`, keyboard's themed context), so it works inside the IME
+  on every Android version; the keyboard rebuilds its view when the choice changes. System = Persian on a Persian
+  device, otherwise English. English UI is LTR, Persian RTL. Strings: `res/values` (English) and `res/values-fa`.
 - **Keyboard (`ime/GoyaIme`, `res/layout/kb_root.xml`), two layouts.** Live text is shown with `setComposingText`
   (tinyasr `partial` events) and finalized with `commitText` (`commit` events; `finish` on stop). Pressing a key while
   listening first finalizes the text (except expand/collapse, which keep listening). Key positions stay LTR
@@ -81,6 +99,8 @@ to install over the previous one.
   fresh process sees the model as ready without downloading (what happens after an app update).
 
 ## Versions
+- **0.3.1** (code 4): cursor touchpad (trackpad-like, expanded + compact, space drag/hold), app language setting (System / فارسی /
+  English) with full English translation.
 - **0.3.0** (code 3): Material Design 3 redesign (keyboard + app screen), dynamic color, dark mode, live preview,
   level meter; behavior unchanged. v2+v3 signature only (minSdk 24). APK ~2.8 MB (Material Components; was 1.1 MB).
 - **0.2.0** (code 2): expanded / collapsed layouts, language-aware punctuation row, default-layout setting.

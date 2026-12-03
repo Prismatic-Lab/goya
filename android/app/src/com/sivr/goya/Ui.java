@@ -76,8 +76,12 @@ public final class Ui {
         return b.toString();
     }
 
-    public static String mb(long bytes) {
-        return faDigits(String.format(java.util.Locale.US, "%.1f", bytes / 1048576.0)) + " مگابایت";
+    /** Digits as the UI language writes them: Persian digits in the Persian UI, ASCII in English. */
+    public static String num(Context c, String s) { return Lang.isFa(c) ? faDigits(s) : s; }
+    public static String num(Context c, long n) { return num(c, String.valueOf(n)); }
+
+    public static String mb(Context c, long bytes) {
+        return c.getString(R.string.mb, num(c, String.format(java.util.Locale.US, "%.1f", bytes / 1048576.0)));
     }
 
     private Ui() {}
