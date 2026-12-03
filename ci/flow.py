@@ -25,8 +25,17 @@ def dump():
         out = adb("shell uiautomator dump /sdcard/ui.xml", timeout=25)
         x = adb("exec-out cat /sdcard/ui.xml")
         if x.strip().startswith("<?xml"):
-            try: return ET.fromstring(x.strip())
-            except Exception: pass
+            try: root = ET.fromstring(x.strip())
+            except Exception: root = None
+            if root is not None:
+                anr = [n for n in root.iter("node") if "isn't responding" in (n.get("text") or "")]
+                if anr:   # emulator flake (e.g. System UI ANR): press "Wait" and dump again
+                    w = [n for n in root.iter("node") if n.get("text") == "Wait"]
+                    log("ANR dialog:", anr[0].get("text"))
+                    if w:
+                        b = list(map(int, re.findall(r"\d+", w[0].get("bounds"))))
+                        adb(f"shell input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}"); time.sleep(2); continue
+                return root
         log("dump retry", out.strip()[:200]); time.sleep(2)
     return None
 def find(root, rid=None, text=None, contains=None):
@@ -87,6 +96,7 @@ def kb_top():
     return y + 1, W
 
 def keyboard_states(mode):
+    dump()
     select_ime()
     tap(find_scroll("test_field"), "test_field")
     time.sleep(4)
