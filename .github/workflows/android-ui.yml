@@ -17,7 +17,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Emulator run (0.3.1 over 0.3.0, joystick, EN/FA UI, light + dark)
+      - name: Emulator run (0.3.1 over 0.3.0, touchpad, EN/FA UI, light + dark)
         timeout-minutes: 32
         uses: reactivecircus/android-emulator-runner@v2
         with:

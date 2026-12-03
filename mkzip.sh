@@ -15,6 +15,7 @@ cp third/fetch.sh $STAGE/third/
 cp hosttest/build.sh hosttest/hosttest.c hosttest/fa.wav $STAGE/hosttest/
 cp -r hosttest/jni $STAGE/hosttest/ && rm -rf $STAGE/hosttest/jni/classes
 mkdir -p $STAGE/hosttest/store && cp hosttest/store/StoreTest.java $STAGE/hosttest/store/ && cp -r hosttest/store/stubs $STAGE/hosttest/store/
+cp -r hosttest/bidi $STAGE/hosttest/
 cp /workspace/work/goya-android-ci/ci/flow.py $STAGE/ci/emulator-ui-flow.py
 cp /workspace/work/goya-android-ci/.github/workflows/android-ui.yml $STAGE/ci/android-ui.yml
 (cd $(dirname $STAGE) && zip -qr -X /workspace/work/goya/$OUT goya-0.3.1)

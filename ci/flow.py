@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Goya 0.3.1 UI run on an emulator: upgrade install over 0.3.0, enable the IME, download the model, then
 screenshot: settings in English (System = emulator's en-US) and Persian, the keyboard in both UI languages, the cursor
-joystick held (key + long-pressed space, expanded and compact) in light and dark, the mic states; checks hold-to-repeat
-backspace and space still work, and that the joystick really moved the cursor. Exits 1 on a crash."""
+touchpad in use (key + space drag, expanded and compact) in light and dark, the mic states; checks hold-to-repeat
+backspace and space still work, and that the touchpad really moved the cursor. Exits 1 on a crash."""
 import os, re, subprocess, sys, time, xml.etree.ElementTree as ET
 API = sys.argv[1] if len(sys.argv) > 1 else "x"
 OUT = f"shots/api{API}"
@@ -107,9 +107,9 @@ def geom():
         tap((int(30 * DENS), top + int(28 * DENS)), "kc_expand"); time.sleep(1.5); top, W = kb_top()
     return top, W
 
-def joy_logs():
+def pad_logs():
     lc = adb("logcat -d -s Goya:I", timeout=60)
-    return [l for l in lc.splitlines() if "joystick:" in l]
+    return [l for l in lc.splitlines() if "touchpad:" in l]
 
 def field_text():
     r = dump()
@@ -117,49 +117,59 @@ def field_text():
         if n.get("resource-id") == f"{PKG}:id/test_field": return n.get("text")
     return None
 
-def joystick_shots(tag):
-    """Expanded keyboard: hold the joystick key and steer; hold space and steer; then the compact bar's key."""
+def glide(p0, dx_dp, dy_dp, n):
+    """Move a held finger from p0 by (dx, dy) dp in n small steps (relative trackpad travel)."""
+    x, y = p0
+    for i in range(1, n + 1):
+        motion("MOVE", p0[0] + dx_dp * DENS * i / n, p0[1] + dy_dp * DENS * i / n); time.sleep(0.05)
+    return (p0[0] + dx_dp * DENS, p0[1] + dy_dp * DENS)
+
+def touchpad_shots(tag):
+    """Expanded keyboard: the touchpad key (finger leaves the key and keeps steering), space drag, compact bar key."""
     time.sleep(1.5)
     top, W = geom()
     wdp = W / DENS
     shot(f"kb_expanded_{tag}")
-    jk = (int(40 * DENS), top + int(280 * DENS))            # joystick key: 8dp pad + 64dp/2, bottom row center
-    sp = (int((80 + wdp - 8) / 2 * DENS), top + int(280 * DENS))
-    n0 = len(joy_logs())
-    motion("DOWN", *jk); time.sleep(0.3)
-    motion("MOVE", jk[0] + 30 * DENS, jk[1] - 6 * DENS); time.sleep(0.3)
-    motion("MOVE", jk[0] + 55 * DENS, jk[1] - 10 * DENS); time.sleep(0.9)
-    shot(f"joy_key_right_{tag}")
-    motion("MOVE", jk[0] + 20 * DENS, jk[1] - 60 * DENS); time.sleep(0.8)
-    shot(f"joy_key_up_{tag}")
-    motion("MOVE", jk[0] - 50 * DENS, jk[1] + 4 * DENS); time.sleep(0.8)
-    motion("UP", jk[0] - 50 * DENS, jk[1] + 4 * DENS); time.sleep(0.8)
-    shot(f"joy_key_after_{tag}")
-    # space: long-press -> joystick
-    motion("DOWN", *sp); time.sleep(0.7)
-    motion("MOVE", sp[0] - 45 * DENS, sp[1]); time.sleep(0.9)
-    shot(f"joy_space_{tag}")
-    motion("UP", sp[0] - 45 * DENS, sp[1]); time.sleep(0.8)
-    jl = joy_logs()[n0:]
-    log("joystick log", tag, jl)
-    # a quick tap on space still types a space; hold-to-repeat backspace still deletes
-    t0 = field_text(); tap(sp, "space"); time.sleep(0.8); t1 = field_text()
-    log("space tap:", repr(t0), "->", repr(t1), "OK" if t1 is not None and t0 is not None and len(t1) == len(t0) + 1 else "CHECK")
+    pk = (int(36 * DENS), top + int(280 * DENS))            # touchpad key: 8dp pad + 56dp/2, bottom row
+    sp = (int((64 + wdp) / 2 * DENS), top + int(280 * DENS))
+    t0 = field_text()
+    n0 = len(pad_logs())
+    motion("DOWN", *pk); time.sleep(0.4)
+    shot(f"pad_held_{tag}")
+    p = glide(pk, 0, -50, 8); time.sleep(0.4)                # up 50dp (leaves the key): ~2 lines up
+    shot(f"pad_up_{tag}")
+    p = glide(p, 80, 0, 10); time.sleep(0.4)                 # right 80dp over the punctuation row
+    shot(f"pad_right_{tag}")
+    p = glide(p, -60, 20, 8); time.sleep(0.3)
+    motion("UP", *p); time.sleep(0.8)
+    shot(f"pad_after_{tag}")
+    # space: sideways drag turns it into the touchpad
+    motion("DOWN", *sp); time.sleep(0.1)
+    p = glide(sp, -70, 0, 10); time.sleep(0.4)
+    shot(f"pad_space_{tag}")
+    motion("UP", *p); time.sleep(0.8)
+    pl = pad_logs()[n0:]
+    t1 = field_text()
+    log("touchpad log", tag, pl, "text unchanged:", t0 == t1)
+    # quick tap on space still types a space; hold-to-repeat backspace still deletes
+    tap(sp, "space"); time.sleep(0.8); t2 = field_text()
+    log("space tap:", repr(t1), "->", repr(t2), "OK" if t1 is not None and t2 is not None and len(t2) == len(t1) + 1 else "CHECK")
     bk = (int((wdp - 8 - (wdp - 16 - 132) / 4) * DENS), top + int((6 + 48 + 6 + 31) * DENS))
     motion("DOWN", *bk); time.sleep(1.3); motion("UP", *bk); time.sleep(0.8)
-    t2 = field_text(); log("backspace hold:", repr(t1), "->", repr(t2))
-    # compact bar joystick
+    t3 = field_text(); log("backspace hold:", repr(t2), "->", repr(t3))
+    # compact bar touchpad
     coll = (int((8 + (wdp - 16 - 132) / 4) * DENS), top + int(161 * DENS))
     tap(coll, "collapse"); time.sleep(1.5)
     top2, W = kb_top()
     shot(f"kb_collapsed_{tag}")
-    kj = (int(130 * DENS), top2 + int(28 * DENS))
-    motion("DOWN", *kj); time.sleep(0.3)
-    motion("MOVE", kj[0] + 50 * DENS, kj[1]); time.sleep(0.9)
-    shot(f"joy_compact_{tag}")
-    motion("UP", kj[0] + 50 * DENS, kj[1]); time.sleep(0.8)
+    kp = (int(130 * DENS), top2 + int(28 * DENS))
+    motion("DOWN", *kp); time.sleep(0.1)
+    p = glide(kp, -45, 0, 8); time.sleep(0.4)
+    shot(f"pad_compact_{tag}")
+    motion("UP", *p); time.sleep(0.8)
+    log("compact touchpad log", tag, pad_logs()[n0 + len(pl):])
     tap((int(30 * DENS), top2 + int(28 * DENS)), "expand"); time.sleep(1.5)
-    return jl
+    return pl
 
 def mic_states(tag):
     top, W = geom()
@@ -217,7 +227,7 @@ def main():
     adb("shell input text 'Hello%sGoya%skeyboard'"); adb("shell input keyevent 66")
     adb("shell input text 'second%sline%shere'"); adb("shell input keyevent 66")
     adb("shell input text 'third%sline'"); time.sleep(1)
-    jl_en = joystick_shots("en_light")
+    touchpad_shots("en_light")
     mic_states("en_light")
     hide_kb()
     # Persian
@@ -227,7 +237,7 @@ def main():
     swipe_up(); swipe_up(); swipe_up(); shot("settings_fa_bottom_light")
     swipe_down(); swipe_down(); swipe_down(); swipe_down()
     open_kb()
-    joystick_shots("fa_light")
+    touchpad_shots("fa_light")
     mic_states("fa_light")
     hide_kb()
     # dark
@@ -235,7 +245,7 @@ def main():
     launch()
     shot("settings_fa_top_dark")
     open_kb()
-    joystick_shots("fa_dark")
+    touchpad_shots("fa_dark")
     hide_kb()
     set_lang("lang_en")
     swipe_down(); swipe_down(); swipe_down(); swipe_down()
@@ -243,7 +253,7 @@ def main():
     swipe_up(); swipe_up(); swipe_up(); shot("settings_en_bottom_dark")
     swipe_down(); swipe_down(); swipe_down(); swipe_down()
     open_kb()
-    joystick_shots("en_dark")
+    touchpad_shots("en_dark")
     hide_kb()
     # back to System (follows the emulator's English)
     set_lang("lang_system"); swipe_down(); swipe_down(); swipe_down(); swipe_down(); shot("settings_system_top_dark")
