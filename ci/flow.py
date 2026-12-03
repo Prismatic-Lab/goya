@@ -47,27 +47,58 @@ def swipe_up(): adb("shell input swipe 540 1900 540 700 400"); time.sleep(1.2)
 def swipe_down(): adb("shell input swipe 540 700 540 2000 300"); time.sleep(0.6)
 def hide_kb(): adb("shell input keyevent 111"); time.sleep(1)   # ESCAPE hides the IME without leaving the app
 def launch():
-    adb(f"shell am start -W -S -n {PKG}/.MainActivity"); time.sleep(3)
+    adb(f"shell am start -W -n {PKG}/.MainActivity"); time.sleep(3)
+
+IME = f"{PKG}/.ime.GoyaIme"
+def select_ime():
+    for i in range(12):
+        lst = adb("shell ime list -a -s")
+        adb(f"shell ime enable {IME}"); adb(f"shell ime set {IME}")
+        cur = adb("shell settings get secure default_input_method").strip()
+        if cur.startswith(PKG): log("ime selected:", cur); return True
+        log("ime not yet selectable:", lst.strip().replace("\n", " "), "cur", cur); time.sleep(5)
+    return False
+
+def find_scroll(rid):
+    for i in range(6):
+        p = find(dump(), rid=rid)
+        if p and p[2][3] < 2100: return p
+        swipe_up()
+    return None
+
+DENS = 2.625
+def kb_top():
+    """Top edge of the keyboard from a screenshot: scan up the x=3 column while the color stays the keyboard's
+    surface color (the nav strip below is tinted the same)."""
+    subprocess.run(f"adb exec-out screencap -p > /tmp/k.png", shell=True, timeout=60)
+    from PIL import Image
+    im = Image.open("/tmp/k.png").convert("RGB"); W, H = im.size
+    base = im.getpixel((3, H - int(30 * DENS)))
+    y = H - int(30 * DENS)
+    while y > 0 and im.getpixel((3, y)) == base: y -= 1
+    log("kb top y", y + 1, "color", base, "size", W, H)
+    return y + 1, W
 
 def keyboard_states(mode):
-    root = dump()
-    if not tap(find(root, rid="test_field"), "test_field"):
-        swipe_up(); swipe_up(); root = dump(); tap(find(root, rid="test_field"), "test_field")
+    select_ime()
+    tap(find_scroll("test_field"), "test_field")
     time.sleep(4)
-    root = dump()
-    if find(root, rid="kc_mic"):                       # opened collapsed: go to expanded first
-        tap(find(root, rid="kc_expand"), "kc_expand"); time.sleep(1.5); root = dump()
-    mic = find(root, rid="kb_mic"); coll = find(root, rid="kb_collapse")
-    log("kb_mic", mic, "kb_root", find(root, rid="kb_root"))
+    log(adb("shell dumpsys input_method | grep -E 'mCurMethodId|mInputShown|mShowRequested'").strip())
+    top, W = kb_top()
+    if (2400 - top) < 100 * DENS:        # opened collapsed (56 dp bar): expand first
+        tap((int(30 * DENS), top + int(28 * DENS)), "kc_expand"); time.sleep(1.5); top, W = kb_top()
+    wdp = W / DENS
+    mic = (W // 2, top + int(126 * DENS))
+    coll = (int((8 + (wdp - 16 - 132) / 4) * DENS), top + int(161 * DENS))
     shot(f"kb_expanded_{mode}")
     tap(mic, "mic start"); time.sleep(2.0); shot(f"kb_listening_{mode}")
     time.sleep(1.2); shot(f"kb_listening2_{mode}")
     tap(mic, "mic stop"); time.sleep(4)
     shot(f"kb_after_stop_{mode}")
     tap(coll, "collapse"); time.sleep(1.5)
-    root = dump()
-    cm = find(root, rid="kc_mic"); ce = find(root, rid="kc_expand")
-    log("kc_mic", cm, "kb_root", find(root, rid="kb_root"))
+    top, W = kb_top()
+    cm = (int((114 + (wdp - 6 - 52 - 4 - 56 - 8)) / 2 * DENS), top + int(28 * DENS))
+    ce = (int(30 * DENS), top + int(28 * DENS))
     shot(f"kb_collapsed_{mode}")
     tap(cm, "kc_mic start"); time.sleep(2.0); shot(f"kb_collapsed_listening_{mode}")
     tap(cm, "kc_mic stop"); time.sleep(4)
@@ -84,14 +115,15 @@ def main():
     if "Success" not in r: log("UPGRADE FAILED"); raise SystemExit(1)
     log(adb(f"shell dumpsys package {PKG} | grep -E 'versionName|versionCode'").strip())
     adb(f"shell pm grant {PKG} android.permission.RECORD_AUDIO")
-    adb(f"shell ime enable {PKG}/.ime.GoyaIme"); log(adb(f"shell ime set {PKG}/.ime.GoyaIme").strip())
+    log("dens", adb("shell wm density").strip(), adb("shell wm size").strip())
+    select_ime()
     adb("shell cmd uimode night no"); time.sleep(2)
     launch()
     shot("settings_top_light_nomodel")
-    root = dump()
-    tap(find(root, rid="test_field"), "test_field"); time.sleep(4)
+    tap(find_scroll("test_field"), "test_field"); time.sleep(4)
     shot("kb_expanded_light_nomodel")
     hide_kb()
+    swipe_down(); swipe_down(); swipe_down(); swipe_down()
     # download the model through the first step's button
     root = dump()
     btn = find(root, rid="step_button")
