@@ -11,7 +11,8 @@ LOG = open(f"{OUT}/log.txt", "w")
 def log(*a):
     s = " ".join(str(x) for x in a); print(s, flush=True); LOG.write(s + "\n"); LOG.flush()
 def sh(cmd, check=False, timeout=120):
-    r = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout)
+    try: r = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired: log("TIMEOUT:", cmd); return ""
     if check and r.returncode != 0: log("FAILED:", cmd, r.stdout, r.stderr); raise SystemExit(1)
     return r.stdout + r.stderr
 def adb(c, **k): return sh("adb " + c, **k)
@@ -19,9 +20,9 @@ def shot(name):
     subprocess.run(f"adb exec-out screencap -p > {OUT}/{name}.png", shell=True, timeout=60)
     log("shot", name)
 def dump():
-    for i in range(4):
+    for i in range(2):
         adb("shell rm -f /sdcard/ui.xml")
-        out = adb("shell uiautomator dump /sdcard/ui.xml", timeout=60)
+        out = adb("shell uiautomator dump /sdcard/ui.xml", timeout=25)
         x = adb("exec-out cat /sdcard/ui.xml")
         if x.strip().startswith("<?xml"):
             try: return ET.fromstring(x.strip())
@@ -66,7 +67,7 @@ def select_ime():
     return False
 
 def find_scroll(rid):
-    for i in range(6):
+    for i in range(4):
         p = find(dump(), rid=rid)
         if p and p[2][3] < 1400: return p
         swipe_up()

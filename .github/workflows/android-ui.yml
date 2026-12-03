@@ -18,6 +18,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Emulator run (install over 0.2.0, setup, model download, keyboard states, light + dark)
+        timeout-minutes: 32
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
