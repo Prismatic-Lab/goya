@@ -1,0 +1,6 @@
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="com.sivr.goya.MainActivity"
+    android:supportsSwitchingToNextInputMethod="true">
+  <subtype android:label="@string/ime_name" android:imeSubtypeLocale="fa_IR" android:imeSubtypeMode="keyboard"
+      android:imeSubtypeExtraValue="" android:isAsciiCapable="true" android:overridesImplicitlyEnabledSubtype="true"/>
+</input-method>

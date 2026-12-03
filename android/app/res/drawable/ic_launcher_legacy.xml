@@ -1,0 +1,4 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+  <item><shape android:shape="oval"><gradient android:startColor="#FF7B5CF0" android:endColor="#FF3E27A8" android:angle="315"/></shape></item>
+  <item android:drawable="@drawable/ic_launcher_fg"/>
+</layer-list>

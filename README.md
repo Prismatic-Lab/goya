@@ -90,3 +90,6 @@ Goya.exe --test-type "متن" [--delay MS] [--out FILE]                # one gat
 
 ## License
 GPL-3.0-or-later (tinyasr and its models are GPL-3.0). See LICENSE and THIRD_PARTY.md.
+
+## Android
+The Android voice keyboard (Goya for Android, IME `com.sivr.goya`) lives in [`android/`](android/README.md).

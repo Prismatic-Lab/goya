@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Material 3 theme. Colors below are the fallback scheme (seed #5B3FD6, tonal spot, generated with Material's
+     color utilities); on Android 12+ DynamicColors replaces them with the wallpaper colors. -->
+<resources>
+  <style name="Base.Goya" parent="Theme.Material3.Dark.NoActionBar">
+    <item name="colorPrimary">#FFC9BFFF</item>
+    <item name="colorOnPrimary">#FF31285F</item>
+    <item name="colorPrimaryContainer">#FF473F77</item>
+    <item name="colorOnPrimaryContainer">#FFE5DEFF</item>
+    <item name="colorSecondary">#FFC9C3DC</item>
+    <item name="colorOnSecondary">#FF312E41</item>
+    <item name="colorSecondaryContainer">#FF484459</item>
+    <item name="colorOnSecondaryContainer">#FFE5DFF9</item>
+    <item name="colorTertiary">#FFEDB8CD</item>
+    <item name="colorOnTertiary">#FF482536</item>
+    <item name="colorTertiaryContainer">#FF623B4C</item>
+    <item name="colorOnTertiaryContainer">#FFFFD8E6</item>
+    <item name="colorError">#FFFFB4AB</item>
+    <item name="colorOnError">#FF690005</item>
+    <item name="colorErrorContainer">#FF93000A</item>
+    <item name="colorOnErrorContainer">#FFFFDAD6</item>
+    <item name="colorSurface">#FF141318</item>
+    <item name="colorOnSurface">#FFE5E1E9</item>
+    <item name="colorSurfaceVariant">#FF48454E</item>
+    <item name="colorOnSurfaceVariant">#FFC9C5D0</item>
+    <item name="colorOutline">#FF938F99</item>
+    <item name="colorOutlineVariant">#FF48454E</item>
+    <item name="colorSurfaceInverse">#FFE5E1E9</item>
+    <item name="colorOnSurfaceInverse">#FF312F36</item>
+    <item name="colorPrimaryInverse">#FF5F5790</item>
+    <item name="colorSurfaceContainerLowest">#FF0E0D13</item>
+    <item name="colorSurfaceContainerLow">#FF1C1B20</item>
+    <item name="colorSurfaceContainer">#FF201F25</item>
+    <item name="colorSurfaceContainerHigh">#FF2B292F</item>
+    <item name="colorSurfaceContainerHighest">#FF35343A</item>
+    <item name="colorSurfaceDim">#FF141318</item>
+    <item name="colorSurfaceBright">#FF3A383E</item>
+    <item name="android:colorBackground">#FF141318</item>
+    <item name="colorOnBackground">#FFE5E1E9</item>
+    <item name="android:statusBarColor">@android:color/transparent</item>
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:navigationBarColor">#FF201F25</item>
+    <item name="android:windowLightNavigationBar">false</item>
+    <item name="goyaKeyColor">?attr/colorSurfaceContainerHighest</item>
+    <item name="materialAlertDialogTheme">@style/ThemeOverlay.Goya.Dialog</item>
+  </style>
+</resources>

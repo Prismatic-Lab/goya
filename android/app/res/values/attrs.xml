@@ -1,0 +1,4 @@
+<resources>
+  <!-- keyboard key color: white keys on a tinted surface (light), lighter keys on a dark surface (dark) -->
+  <attr name="goyaKeyColor" format="color|reference"/>
+</resources>

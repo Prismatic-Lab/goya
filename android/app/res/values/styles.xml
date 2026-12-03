@@ -1,0 +1,80 @@
+<resources>
+  <style name="Theme.Goya" parent="Base.Goya"/>
+  <style name="Theme.Goya.Keyboard" parent="Base.Goya"/>
+
+  <style name="ThemeOverlay.Goya.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+    <item name="android:layoutDirection">rtl</item>
+  </style>
+
+  <!-- keyboard keys -->
+  <style name="Widget.Goya.KeyBase" parent="Widget.Material3.Button.UnelevatedButton">
+    <item name="android:insetTop">0dp</item>
+    <item name="android:insetBottom">0dp</item>
+    <item name="android:minWidth">0dp</item>
+    <item name="android:minHeight">48dp</item>
+    <item name="android:paddingLeft">0dp</item>
+    <item name="android:paddingRight">0dp</item>
+    <item name="android:paddingStart">0dp</item>
+    <item name="android:paddingEnd">0dp</item>
+    <item name="iconPadding">0dp</item>
+    <item name="iconGravity">textStart</item>
+    <item name="iconSize">24dp</item>
+    <item name="android:textSize">16sp</item>
+    <item name="android:letterSpacing">0</item>
+    <item name="shapeAppearance">@style/Shape.Goya.Key</item>
+    <item name="android:stateListAnimator">@null</item>
+    <item name="android:elevation">0dp</item>
+  </style>
+  <!-- plain key (punctuation, space): surface key color -->
+  <style name="Widget.Goya.Key" parent="Widget.Goya.KeyBase">
+    <item name="backgroundTint">?attr/goyaKeyColor</item>
+    <item name="android:textColor">?attr/colorOnSurface</item>
+    <item name="iconTint">?attr/colorOnSurface</item>
+    <item name="rippleColor">?attr/colorControlHighlight</item>
+  </style>
+  <!-- function key (globe, collapse, backspace): tonal -->
+  <style name="Widget.Goya.Key.Function" parent="Widget.Goya.KeyBase">
+    <item name="backgroundTint">?attr/colorSecondaryContainer</item>
+    <item name="android:textColor">?attr/colorOnSecondaryContainer</item>
+    <item name="iconTint">?attr/colorOnSecondaryContainer</item>
+    <item name="rippleColor">?attr/colorControlHighlight</item>
+  </style>
+  <!-- enter: primary container (the mic owns full primary) -->
+  <style name="Widget.Goya.Key.Action" parent="Widget.Goya.KeyBase">
+    <item name="backgroundTint">?attr/colorPrimaryContainer</item>
+    <item name="android:textColor">?attr/colorOnPrimaryContainer</item>
+    <item name="iconTint">?attr/colorOnPrimaryContainer</item>
+    <item name="rippleColor">?attr/colorControlHighlight</item>
+    <item name="android:textSize">15sp</item>
+  </style>
+  <style name="Shape.Goya.Key" parent="">
+    <item name="cornerFamily">rounded</item>
+    <item name="cornerSize">14dp</item>
+  </style>
+  <style name="Shape.Goya.Mic" parent="">
+    <item name="cornerFamily">rounded</item>
+    <item name="cornerSize">28dp</item>
+  </style>
+  <style name="Shape.Goya.Pill" parent="">
+    <item name="cornerFamily">rounded</item>
+    <item name="cornerSize">50%</item>
+  </style>
+  <style name="Goya.SectionTitle" parent="">
+    <item name="android:layout_width">match_parent</item>
+    <item name="android:layout_height">wrap_content</item>
+    <item name="android:layout_marginTop">24dp</item>
+    <item name="android:layout_marginBottom">8dp</item>
+    <item name="android:paddingLeft">4dp</item>
+    <item name="android:paddingRight">4dp</item>
+    <item name="android:textAppearance">?attr/textAppearanceTitleSmall</item>
+    <item name="android:textColor">?attr/colorPrimary</item>
+  </style>
+  <style name="Widget.Goya.Segment" parent="Widget.Material3.Button.OutlinedButton">
+    <item name="android:paddingLeft">4dp</item>
+    <item name="android:paddingRight">4dp</item>
+    <item name="android:paddingStart">4dp</item>
+    <item name="android:paddingEnd">4dp</item>
+    <item name="android:minHeight">48dp</item>
+    <item name="android:maxLines">1</item>
+  </style>
+</resources>
