@@ -832,7 +832,7 @@ impl App {
         if !self.status.is_empty() {
             return (self.status.clone(), 0);
         }
-        (format!("بگویید · {}", self.hotkey_label()), 0)
+        ("بزنید و بگویید".into(), 0)
     }
 }
 

@@ -97,7 +97,7 @@ unsafe fn ctl(parent: HWND, class: PCWSTR, text: &str, style: u32, x: f32, y: f3
 unsafe fn build(h: HWND) {
     let s = sys::dpi_scale(h);
     // client size 580 x 720 DIP
-    let mut rc = RECT { left: 0, top: 0, right: (580.0 * s) as i32, bottom: (722.0 * s) as i32 };
+    let mut rc = RECT { left: 0, top: 0, right: (580.0 * s) as i32, bottom: (682.0 * s) as i32 };
     let _ = AdjustWindowRectEx(&mut rc, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, false, WS_EX_LAYOUTRTL);
     let _ = SetWindowPos(h, HWND::default(), 0, 0, rc.right - rc.left, rc.bottom - rc.top, SWP_NOMOVE | SWP_NOZORDER);
     let f = font(FONT_UI, (13.0 * s) as i32, false);
@@ -111,34 +111,34 @@ unsafe fn build(h: HWND) {
     ctl(h, st, "گویا — تایپ صوتی آفلاین برای ویندوز", ss, 16.0, 10.0, 548.0, 30.0, -1, s, fb);
     ctl(h, st, "همه‌چیز روی همین کامپیوتر پردازش می‌شود؛ صدای شما جایی فرستاده نمی‌شود. در هر برنامه‌ای مکان‌نما را بگذارید و میکروفون نوار گویا یا میانبر را بزنید.", ss, 16.0, 40.0, 548.0, 40.0, -1, s, f);
 
-    ctl(h, bt, "مدل گفتار (یک بار دانلود می‌شود؛ به‌روزرسانی برنامه دوباره دانلودش نمی‌کند)", gb, 10.0, 84.0, 560.0, 250.0, -1, s, f);
-    ctl(h, w!("LISTBOX"), "", (LBS_NOTIFY | LBS_NOINTEGRALHEIGHT) as u32 | WS_VSCROLL.0 | WS_BORDER.0 | WS_TABSTOP.0, 22.0, 110.0, 536.0, 128.0, ID_LIST, s, f);
-    ctl(h, bt, "دانلود و استفاده", bs, 22.0, 244.0, 150.0, 30.0, ID_USE, s, f);
-    ctl(h, bt, "حذف مدل", bs, 180.0, 244.0, 100.0, 30.0, ID_DELETE, s, f);
-    ctl(h, bt, "توقف دانلود", bs, 288.0, 244.0, 110.0, 30.0, ID_CANCEL, s, f);
-    ctl(h, PROGRESS_CLASSW, "", 0, 22.0, 282.0, 536.0, 14.0, ID_PROGRESS, s, f);
-    ctl(h, st, "", ss | 0x4000 /* SS_ENDELLIPSIS */, 22.0, 300.0, 536.0, 26.0, ID_STATUS, s, f);
+    ctl(h, bt, "مدل گفتار (یک بار دانلود می‌شود؛ به‌روزرسانی برنامه دوباره دانلودش نمی‌کند)", gb, 10.0, 84.0, 560.0, 220.0, -1, s, f);
+    ctl(h, w!("LISTBOX"), "", (LBS_NOTIFY | LBS_NOINTEGRALHEIGHT) as u32 | WS_VSCROLL.0 | WS_BORDER.0 | WS_TABSTOP.0, 22.0, 110.0, 536.0, 98.0, ID_LIST, s, f);
+    ctl(h, bt, "دانلود و استفاده", bs, 22.0, 214.0, 150.0, 30.0, ID_USE, s, f);
+    ctl(h, bt, "حذف مدل", bs, 180.0, 214.0, 100.0, 30.0, ID_DELETE, s, f);
+    ctl(h, bt, "توقف دانلود", bs, 288.0, 214.0, 110.0, 30.0, ID_CANCEL, s, f);
+    ctl(h, PROGRESS_CLASSW, "", 0, 22.0, 252.0, 536.0, 14.0, ID_PROGRESS, s, f);
+    ctl(h, st, "", ss | 0x4000 /* SS_ENDELLIPSIS */, 22.0, 270.0, 536.0, 26.0, ID_STATUS, s, f);
 
-    ctl(h, bt, "تنظیمات", gb, 10.0, 342.0, 560.0, 222.0, -1, s, f);
-    ctl(h, st, "میانبر شروع/توقف شنیدن:", ss, 22.0, 370.0, 170.0, 24.0, -1, s, f);
-    let hk = ctl(h, HOTKEY_CLASSW, "", WS_TABSTOP.0 | WS_BORDER.0, 196.0, 366.0, 200.0, 28.0, ID_HOTKEY, s, f);
+    ctl(h, bt, "تنظیمات", gb, 10.0, 312.0, 560.0, 222.0, -1, s, f);
+    ctl(h, st, "میانبر شروع/توقف شنیدن:", ss, 22.0, 340.0, 170.0, 24.0, -1, s, f);
+    let hk = ctl(h, HOTKEY_CLASSW, "", WS_TABSTOP.0 | WS_BORDER.0, 196.0, 336.0, 200.0, 28.0, ID_HOTKEY, s, f);
     // the hotkey control shows key names in English: keep it left-to-right inside the RTL window
     let ex = GetWindowLongPtrW(hk, GWL_EXSTYLE);
     SetWindowLongPtrW(hk, GWL_EXSTYLE, ex & !(WS_EX_LAYOUTRTL.0 as isize));
-    ctl(h, bt, "ثبت میانبر", bs, 404.0, 366.0, 110.0, 28.0, ID_HOTKEY_SET, s, f);
-    ctl(h, bt, "تایپ زنده: متن موقت هم تایپ و بعد با پاک‌کردن اصلاح شود (آزمایشی)", cb, 22.0, 402.0, 536.0, 26.0, ID_LIVE, s, f);
-    ctl(h, bt, "نقطه‌گذاری خودکار (، . ؟)", cb, 22.0, 430.0, 536.0, 26.0, ID_PUNCT, s, f);
-    ctl(h, bt, "کم‌مصرف (برای کامپیوترهای ضعیف)", cb, 22.0, 458.0, 536.0, 26.0, ID_LOWCPU, s, f);
-    ctl(h, bt, "اجرا با شروع ویندوز", cb, 22.0, 486.0, 536.0, 26.0, ID_AUTOSTART, s, f);
-    ctl(h, bt, "تنظیمات میکروفون ویندوز", bs, 22.0, 520.0, 190.0, 30.0, ID_MICPRIV, s, f);
-    ctl(h, bt, "نمایش نوار گویا", bs, 220.0, 520.0, 150.0, 30.0, ID_SHOWBAR, s, f);
+    ctl(h, bt, "ثبت میانبر", bs, 404.0, 336.0, 110.0, 28.0, ID_HOTKEY_SET, s, f);
+    ctl(h, bt, "تایپ زنده: متن موقت هم تایپ و بعد با پاک‌کردن اصلاح شود (آزمایشی)", cb, 22.0, 372.0, 536.0, 26.0, ID_LIVE, s, f);
+    ctl(h, bt, "نقطه‌گذاری خودکار (، . ؟)", cb, 22.0, 400.0, 536.0, 26.0, ID_PUNCT, s, f);
+    ctl(h, bt, "کم‌مصرف (برای کامپیوترهای ضعیف)", cb, 22.0, 428.0, 536.0, 26.0, ID_LOWCPU, s, f);
+    ctl(h, bt, "اجرا با شروع ویندوز", cb, 22.0, 456.0, 536.0, 26.0, ID_AUTOSTART, s, f);
+    ctl(h, bt, "تنظیمات میکروفون ویندوز", bs, 22.0, 490.0, 190.0, 30.0, ID_MICPRIV, s, f);
+    ctl(h, bt, "نمایش نوار گویا", bs, 220.0, 490.0, 150.0, 30.0, ID_SHOWBAR, s, f);
 
-    ctl(h, bt, "آزمایش: اینجا کلیک کنید و بگویید", gb, 10.0, 572.0, 560.0, 100.0, -1, s, f);
-    ctl(h, w!("EDIT"), "", (ES_MULTILINE | ES_AUTOVSCROLL | ES_RIGHT) as u32 | WS_VSCROLL.0 | WS_BORDER.0 | WS_TABSTOP.0, 22.0, 596.0, 420.0, 66.0, ID_TEST, s, f);
-    ctl(h, bt, "شروع / توقف", bs, 450.0, 596.0, 108.0, 30.0, ID_LISTEN, s, f);
+    ctl(h, bt, "آزمایش: اینجا کلیک کنید و بگویید", gb, 10.0, 542.0, 560.0, 90.0, -1, s, f);
+    ctl(h, w!("EDIT"), "", (ES_MULTILINE | ES_AUTOVSCROLL | ES_RIGHT) as u32 | WS_VSCROLL.0 | WS_BORDER.0 | WS_TABSTOP.0, 22.0, 566.0, 420.0, 56.0, ID_TEST, s, f);
+    ctl(h, bt, "شروع / توقف", bs, 450.0, 566.0, 108.0, 30.0, ID_LISTEN, s, f);
 
-    ctl(h, st, &format!("نسخهٔ {} · موتور tinyasr (GPL-3.0) · فونت وزیرمتن", fa_digits(env!("CARGO_PKG_VERSION"))), ss, 16.0, 686.0, 420.0, 24.0, -1, s, f);
-    ctl(h, bt, "بستن", bs, 470.0, 682.0, 100.0, 30.0, ID_CLOSE, s, f);
+    ctl(h, st, &format!("نسخهٔ {} · موتور tinyasr (GPL-3.0) · فونت وزیرمتن", fa_digits(env!("CARGO_PKG_VERSION"))), ss, 16.0, 646.0, 420.0, 24.0, -1, s, f);
+    ctl(h, bt, "بستن", bs, 470.0, 642.0, 100.0, 30.0, ID_CLOSE, s, f);
     SendMessageW(item(ID_PROGRESS), PBM_SETRANGE32, WPARAM(0), LPARAM(1000));
 }
 
