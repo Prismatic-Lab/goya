@@ -186,7 +186,7 @@ def open_kb():
 def set_lang(rid):
     hide_kb()
     p = None
-    for i in range(6):
+    for i in range(9):
         p = find(dump(), rid=rid)
         if p and p[2][3] < 2250: break
         swipe_up()
@@ -222,6 +222,7 @@ def main():
     shot("settings_en_top_light")
     swipe_up(); shot("settings_en_mid_light")
     swipe_up(); swipe_up(); shot("settings_en_bottom_light")
+    swipe_up(); swipe_up(); swipe_up(); shot("settings_en_language_light")
     swipe_down(); swipe_down(); swipe_down(); swipe_down()
     open_kb()
     adb("shell input text 'Hello%sGoya%skeyboard'"); adb("shell input keyevent 66")
@@ -235,6 +236,7 @@ def main():
     swipe_down(); swipe_down(); swipe_down(); swipe_down()
     shot("settings_fa_top_light")
     swipe_up(); swipe_up(); swipe_up(); shot("settings_fa_bottom_light")
+    swipe_up(); swipe_up(); swipe_up(); shot("settings_fa_language_light")
     swipe_down(); swipe_down(); swipe_down(); swipe_down()
     open_kb()
     touchpad_shots("fa_light")
