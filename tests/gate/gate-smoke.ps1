@@ -1,6 +1,6 @@
 # Real-Windows smoke tests of the editable-target gate (Goya 0.1.2). Windows PowerShell 5.1.
 #   gate-smoke.ps1 -Exe path\Goya.exe -Part shell|notepad|browser
-# Writes gate-<part>.txt; throws on failure. ASCII-only on purpose (Persian built from char codes).
+# Writes gate-<part>.txt (UTF-16); throws on failure. ASCII-only on purpose (Persian built from char codes).
 param([string]$Exe, [string]$Part)
 $ErrorActionPreference = 'Stop'
 $Exe = (Resolve-Path $Exe).Path
@@ -95,13 +95,28 @@ if ($Part -eq 'shell') {
     if (ExpectBlocked 'desktop (Progman)' $prog { (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep -Milliseconds 800; [G]::Focus($prog) }) { $n++ }
   } else { Say "no desktop window on this machine: skipped" }
   # File Explorer item view
-  $before = @(Get-Process explorer -ErrorAction SilentlyContinue | ForEach-Object Id)
-  Start-Process explorer.exe 'C:\Windows'
+  Start-Process explorer.exe '/e,C:\Windows'
   $cab = [IntPtr]::Zero
-  for ($i = 0; $i -lt 30 -and $cab -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500; $cab = [G]::FindWindow('CabinetWClass', $null) }
+  for ($i = 0; $i -lt 60 -and $cab -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500; $cab = [G]::FindWindow('CabinetWClass', $null) }
   if ($cab -ne [IntPtr]::Zero) {
     if (ExpectBlocked 'File Explorer window (item view)' $cab { [G]::Focus($cab) }) { $n++ }
   } else { Say "Explorer window did not open: skipped" }
+  # ordinary programs whose focus is a list view (type-to-select, Enter opens) or a button (space clicks)
+  foreach ($what in 'list', 'button') {
+    $flog = Join-Path (Get-Location) "form-$what.log"
+    $fp = Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\form.ps1`" -Focus $what -Log `"$flog`"" -PassThru
+    $fh = [IntPtr]::Zero
+    for ($i = 0; $i -lt 40 -and $fh -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500; $fh = [G]::FindWindow($null, "goya-gate-form-$what") }
+    if ($fh -eq [IntPtr]::Zero) { Say "form ($what) did not open: skipped"; continue }
+    Start-Sleep -Milliseconds 800
+    $res = ExpectBlocked "WinForms window, focus on a $what" $fh { [G]::Focus($fh) }
+    Start-Sleep -Milliseconds 500
+    $events = @(Get-Content $flog | Where-Object { $_ -ne 'ready' })
+    Say ("  events the window received: " + ($events -join '; '))
+    Stop-Process -Id $fp.Id -Force -ErrorAction SilentlyContinue
+    if ($events.Count -gt 0) { throw "the $what window received keystrokes" }
+    if ($res) { $n++ }
+  }
   if ($n -eq 0) { throw "no shell target could be tested" }
   Say "RESULT: PASS ($n shell targets blocked)"
 }
@@ -157,7 +172,7 @@ if ($Part -eq 'browser') {
     @{ n = 'chrome'; p = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" },
     @{ n = 'msedge'; p = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe" }
   )
-  $ok = 0
+  $ok = 0; $bad = 0
   foreach ($b in $cands) {
     if (-not (Test-Path $b.p)) { Say "$($b.n): not installed"; continue }
     Say "== $($b.n) textarea"
@@ -185,8 +200,31 @@ if ($Part -eq 'browser') {
     } catch { Say "  UIA read failed: $_" }
     Say ("  textarea: [" + $t + "]")
     Get-Process $b.n -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-    if ($r.code -eq 0 -and $t -eq $salam) { Say "  PASS"; $ok++ } else { Say "  FAIL (exit $($r.code))" }
+    if ($r.code -eq 0 -and $t -eq $salam) { Say "  PASS"; $ok++ } else { Say "  FAIL (exit $($r.code))"; $bad++ }
   }
-  if ($ok -eq 0) { throw "no browser textarea test passed" }
+  # a page whose focus is a button: must be blocked, the button must not be pressed
+  foreach ($b in $cands) {
+    if (-not (Test-Path $b.p)) { continue }
+    Say "== $($b.n) page focused on a button"
+    $ud = Join-Path $env:TEMP ("goya-ud-" + $b.n)
+    $burl = 'file:///' + (((Resolve-Path 'tests\gate\button.html').Path) -replace '\\', '/')
+    Start-Process $b.p -ArgumentList "--user-data-dir=$ud", '--no-first-run', '--no-default-browser-check', '--disable-sync', '--new-window', $burl
+    $pr = $null
+    for ($i = 0; $i -lt 40 -and -not $pr; $i++) {
+      Start-Sleep -Milliseconds 500
+      $pr = Get-Process $b.n -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -like 'goya-gate-*' } | Select-Object -First 1
+    }
+    if (-not $pr) { Say "  window not found"; continue }
+    $h = $pr.MainWindowHandle
+    Start-Sleep -Seconds 2
+    [G]::Focus($h); Start-Sleep -Milliseconds 800
+    $r = Finish (RunType $salam)
+    Start-Sleep -Milliseconds 800
+    $title = (Get-Process -Id $pr.Id).MainWindowTitle
+    Say ("  page title after: " + $title)
+    Get-Process $b.n -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    if ($r.code -eq 3 -and $title -like 'goya-gate-button*') { Say "  PASS"; $ok++ } else { Say "  FAIL (exit $($r.code))"; $bad++ }
+  }
+  if ($ok -eq 0 -or $bad) { throw "browser tests: $ok passed, $bad failed" }
   Say "RESULT: PASS ($ok browser(s))"
 }

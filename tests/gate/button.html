@@ -1,0 +1,5 @@
+<!doctype html><meta charset="utf-8"><title>goya-gate-button</title>
+<body style="font:20px sans-serif"><p>Goya gate test: a page whose focus is a button (no text field)</p>
+<button id="b" autofocus onclick="document.title='goya-gate-CLICKED'">Do not press</button>
+<script>document.getElementById('b').focus();document.addEventListener('keydown',e=>{document.title='goya-gate-KEY-'+e.key})</script>
+</body>
