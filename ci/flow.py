@@ -43,9 +43,15 @@ def tap(p, label=""):
     adb(f"shell input tap {p[0]} {p[1]}"); log("tap", label, p[:2]); return True
 def tap_id(rid, wait=1.0):
     ok = tap(find(dump(), rid=rid), rid); time.sleep(wait); return ok
-def swipe_up(): adb("shell input swipe 540 1900 540 700 400"); time.sleep(1.2)
-def swipe_down(): adb("shell input swipe 540 700 540 2000 300"); time.sleep(0.6)
-def hide_kb(): adb("shell input keyevent 111"); time.sleep(1)   # ESCAPE hides the IME without leaving the app
+def kb_shown(): return "mInputShown=true" in adb("shell dumpsys input_method")
+def hide_kb():
+    # BACK hides the keyboard; only sent while it is shown (otherwise BACK would leave the app)
+    for i in range(3):
+        if not kb_shown(): return
+        adb("shell input keyevent 4"); time.sleep(1.2)
+# swipes stay above y=1350 so they never start on the keyboard (whose top is ~1454 when shown)
+def swipe_up(): hide_kb(); adb("shell input swipe 540 1300 540 350 400"); time.sleep(1.2)
+def swipe_down(): hide_kb(); adb("shell input swipe 540 350 540 1300 300"); time.sleep(0.6)
 def launch():
     adb(f"shell am start -W -n {PKG}/.MainActivity"); time.sleep(3)
 
@@ -62,7 +68,7 @@ def select_ime():
 def find_scroll(rid):
     for i in range(6):
         p = find(dump(), rid=rid)
-        if p and p[2][3] < 2100: return p
+        if p and p[2][3] < 1400: return p
         swipe_up()
     return None
 
@@ -93,7 +99,7 @@ def keyboard_states(mode):
     shot(f"kb_expanded_{mode}")
     tap(mic, "mic start"); time.sleep(2.0); shot(f"kb_listening_{mode}")
     time.sleep(1.2); shot(f"kb_listening2_{mode}")
-    tap(mic, "mic stop"); time.sleep(4)
+    tap(mic, "mic stop"); time.sleep(10)
     shot(f"kb_after_stop_{mode}")
     tap(coll, "collapse"); time.sleep(1.5)
     top, W = kb_top()
@@ -101,7 +107,7 @@ def keyboard_states(mode):
     ce = (int(30 * DENS), top + int(28 * DENS))
     shot(f"kb_collapsed_{mode}")
     tap(cm, "kc_mic start"); time.sleep(2.0); shot(f"kb_collapsed_listening_{mode}")
-    tap(cm, "kc_mic stop"); time.sleep(4)
+    tap(cm, "kc_mic stop"); time.sleep(10)
     tap(ce, "expand"); time.sleep(1.5)
     shot(f"kb_reexpanded_{mode}")
     hide_kb()
