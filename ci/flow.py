@@ -179,6 +179,20 @@ def touchpad_shots(tag):
     tap((int(30 * DENS), top2 + int(28 * DENS)), "expand"); time.sleep(1.5)
     return pl
 
+def readme_shots(tag, chip_taps):
+    """README pictures: the language chip set to fa (1 tap) or en (2 taps) so the punctuation glyphs match the UI,
+    the keyboard at rest, then the touchpad key held and dragged; the chip goes back to auto afterwards."""
+    top, W = geom()
+    chip = (int(44 * DENS), top + int(30 * DENS))
+    for i in range(chip_taps): tap(chip, "lang chip"); time.sleep(0.8)
+    time.sleep(0.8); shot(f"readme_kb_{tag}")
+    pk = (W // 2, top + int(224 * DENS))
+    motion("DOWN", *pk); time.sleep(0.2)
+    p = glide(pk, -40, 0, 8); time.sleep(0.5)
+    shot(f"readme_pad_{tag}")
+    motion("UP", *p); time.sleep(0.8)
+    for i in range(3 - chip_taps): tap(chip, "lang chip"); time.sleep(0.8)
+
 def mic_states(tag):
     top, W = geom()
     mic = (W // 2, top + int(126 * DENS))
@@ -188,7 +202,10 @@ def mic_states(tag):
 
 def open_kb():
     dump(); select_ime()
-    tap(find_scroll("test_field"), "test_field"); time.sleep(4)
+    for i in range(3):
+        tap(find_scroll("test_field"), "test_field"); time.sleep(4)
+        if kb_shown(): break
+        log("keyboard not shown, retry", i + 1)
     log(adb("shell dumpsys input_method | grep -E 'mCurMethodId|mInputShown'").strip())
 
 def set_lang(rid):
@@ -237,6 +254,7 @@ def main():
     adb("shell input text 'second%sline%shere'"); adb("shell input keyevent 66")
     adb("shell input text 'third%sline'"); time.sleep(1)
     touchpad_shots("en_light")
+    readme_shots("en_light", 2)
     mic_states("en_light")
     hide_kb()
     # Persian
@@ -248,6 +266,7 @@ def main():
     swipe_down(); swipe_down(); swipe_down(); swipe_down()
     open_kb()
     touchpad_shots("fa_light")
+    readme_shots("fa_light", 1)
     mic_states("fa_light")
     hide_kb()
     # dark
@@ -256,6 +275,7 @@ def main():
     shot("settings_fa_top_dark")
     open_kb()
     touchpad_shots("fa_dark")
+    readme_shots("fa_dark", 1)
     hide_kb()
     set_lang("lang_en")
     swipe_down(); swipe_down(); swipe_down(); swipe_down()
@@ -264,6 +284,7 @@ def main():
     swipe_down(); swipe_down(); swipe_down(); swipe_down()
     open_kb()
     touchpad_shots("en_dark")
+    readme_shots("en_dark", 2)
     hide_kb()
     # back to System (follows the emulator's English)
     set_lang("lang_system"); swipe_down(); swipe_down(); swipe_down(); swipe_down(); shot("settings_system_top_dark")
