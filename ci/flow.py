@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Goya 0.3.0 UI run on an emulator: upgrade install over 0.2.0, enable the IME, download the model through the
-settings screen, then screenshot the settings screen and every keyboard state (expanded / listening / collapsed /
-collapsed-listening) in light and dark mode. Writes shots/apiNN/*.png, log.txt, logcat.txt; exits 1 on a crash."""
+"""Goya 0.3.1 UI run on an emulator: upgrade install over 0.3.0, enable the IME, download the model, then
+screenshot: settings in English (System = emulator's en-US) and Persian, the keyboard in both UI languages, the cursor
+joystick held (key + long-pressed space, expanded and compact) in light and dark, the mic states; checks hold-to-repeat
+backspace and space still work, and that the joystick really moved the cursor. Exits 1 on a crash."""
 import os, re, subprocess, sys, time, xml.etree.ElementTree as ET
 API = sys.argv[1] if len(sys.argv) > 1 else "x"
 OUT = f"shots/api{API}"
@@ -95,77 +96,151 @@ def kb_top():
     log("kb top y", y + 1, "color", base, "size", W, H)
     return y + 1, W
 
-def keyboard_states(mode):
-    dump()
-    select_ime()
-    tap(find_scroll("test_field"), "test_field")
-    time.sleep(4)
-    log(adb("shell dumpsys input_method | grep -E 'mCurMethodId|mInputShown|mShowRequested'").strip())
+
+def motion(kind, x, y):
+    r = adb(f"shell input motionevent {kind} {int(x)} {int(y)}")
+    if r.strip(): log("motionevent", kind, r.strip()[:200])
+
+def geom():
     top, W = kb_top()
-    if (2400 - top) < 100 * DENS:        # opened collapsed (56 dp bar): expand first
+    if (2400 - top) < 100 * DENS:        # opened compact (56 dp bar): expand first
         tap((int(30 * DENS), top + int(28 * DENS)), "kc_expand"); time.sleep(1.5); top, W = kb_top()
+    return top, W
+
+def joy_logs():
+    lc = adb("logcat -d -s Goya:I", timeout=60)
+    return [l for l in lc.splitlines() if "joystick:" in l]
+
+def field_text():
+    r = dump()
+    for n in r.iter("node") if r is not None else []:
+        if n.get("resource-id") == f"{PKG}:id/test_field": return n.get("text")
+    return None
+
+def joystick_shots(tag):
+    """Expanded keyboard: hold the joystick key and steer; hold space and steer; then the compact bar's key."""
+    top, W = geom()
     wdp = W / DENS
-    mic = (W // 2, top + int(126 * DENS))
+    shot(f"kb_expanded_{tag}")
+    jk = (int(40 * DENS), top + int(280 * DENS))            # joystick key: 8dp pad + 64dp/2, bottom row center
+    sp = (int((80 + wdp - 8) / 2 * DENS), top + int(280 * DENS))
+    n0 = len(joy_logs())
+    motion("DOWN", *jk); time.sleep(0.3)
+    motion("MOVE", jk[0] + 30 * DENS, jk[1] - 6 * DENS); time.sleep(0.3)
+    motion("MOVE", jk[0] + 55 * DENS, jk[1] - 10 * DENS); time.sleep(0.9)
+    shot(f"joy_key_right_{tag}")
+    motion("MOVE", jk[0] + 20 * DENS, jk[1] - 60 * DENS); time.sleep(0.8)
+    shot(f"joy_key_up_{tag}")
+    motion("MOVE", jk[0] - 50 * DENS, jk[1] + 4 * DENS); time.sleep(0.8)
+    motion("UP", jk[0] - 50 * DENS, jk[1] + 4 * DENS); time.sleep(0.8)
+    shot(f"joy_key_after_{tag}")
+    # space: long-press -> joystick
+    motion("DOWN", *sp); time.sleep(0.7)
+    motion("MOVE", sp[0] - 45 * DENS, sp[1]); time.sleep(0.9)
+    shot(f"joy_space_{tag}")
+    motion("UP", sp[0] - 45 * DENS, sp[1]); time.sleep(0.8)
+    jl = joy_logs()[n0:]
+    log("joystick log", tag, jl)
+    # a quick tap on space still types a space; hold-to-repeat backspace still deletes
+    t0 = field_text(); tap(sp, "space"); time.sleep(0.8); t1 = field_text()
+    log("space tap:", repr(t0), "->", repr(t1), "OK" if t1 is not None and t0 is not None and len(t1) == len(t0) + 1 else "CHECK")
+    bk = (int((wdp - 8 - (wdp - 16 - 132) / 4) * DENS), top + int((6 + 48 + 6 + 31) * DENS))
+    motion("DOWN", *bk); time.sleep(1.3); motion("UP", *bk); time.sleep(0.8)
+    t2 = field_text(); log("backspace hold:", repr(t1), "->", repr(t2))
+    # compact bar joystick
     coll = (int((8 + (wdp - 16 - 132) / 4) * DENS), top + int(161 * DENS))
-    shot(f"kb_expanded_{mode}")
-    tap(mic, "mic start"); time.sleep(2.0); shot(f"kb_listening_{mode}")
-    time.sleep(1.2); shot(f"kb_listening2_{mode}")
-    tap(mic, "mic stop"); time.sleep(10)
-    shot(f"kb_after_stop_{mode}")
     tap(coll, "collapse"); time.sleep(1.5)
-    top, W = kb_top()
-    cm = (int((114 + (wdp - 6 - 52 - 4 - 56 - 8)) / 2 * DENS), top + int(28 * DENS))
-    ce = (int(30 * DENS), top + int(28 * DENS))
-    shot(f"kb_collapsed_{mode}")
-    tap(cm, "kc_mic start"); time.sleep(2.0); shot(f"kb_collapsed_listening_{mode}")
-    tap(cm, "kc_mic stop"); time.sleep(10)
-    tap(ce, "expand"); time.sleep(1.5)
-    shot(f"kb_reexpanded_{mode}")
+    top2, W = kb_top()
+    shot(f"kb_collapsed_{tag}")
+    kj = (int(130 * DENS), top2 + int(28 * DENS))
+    motion("DOWN", *kj); time.sleep(0.3)
+    motion("MOVE", kj[0] + 50 * DENS, kj[1]); time.sleep(0.9)
+    shot(f"joy_compact_{tag}")
+    motion("UP", kj[0] + 50 * DENS, kj[1]); time.sleep(0.8)
+    tap((int(30 * DENS), top2 + int(28 * DENS)), "expand"); time.sleep(1.5)
+    return jl
+
+def mic_states(tag):
+    top, W = geom()
+    mic = (W // 2, top + int(126 * DENS))
+    tap(mic, "mic start"); time.sleep(2.0); shot(f"kb_listening_{tag}")
+    tap(mic, "mic stop"); time.sleep(8)
+    shot(f"kb_after_stop_{tag}")
+
+def open_kb():
+    dump(); select_ime()
+    tap(find_scroll("test_field"), "test_field"); time.sleep(4)
+    log(adb("shell dumpsys input_method | grep -E 'mCurMethodId|mInputShown'").strip())
+
+def set_lang(rid):
     hide_kb()
+    p = find_scroll(rid)
+    tap(p, rid); time.sleep(3)
 
 def main():
     adb("wait-for-device")
-    log(adb("shell getprop ro.build.version.release").strip(), adb("shell getprop ro.product.cpu.abilist").strip())
+    log(adb("shell getprop ro.build.version.release").strip(), adb("shell getprop ro.product.cpu.abilist").strip(),
+        adb("shell getprop persist.sys.locale").strip(), adb("shell getprop ro.product.locale").strip())
     adb("logcat -c")
-    log(adb("install apk/goya-0.2.0.apk", timeout=300).strip())
-    r = adb("install -r apk/goya-0.3.0.apk", timeout=300).strip(); log("upgrade:", r)
+    log(adb("install apk/goya-0.3.0.apk", timeout=300).strip())
+    r = adb("install -r apk/goya-0.3.1.apk", timeout=300).strip(); log("upgrade:", r)
     if "Success" not in r: log("UPGRADE FAILED"); raise SystemExit(1)
     log(adb(f"shell dumpsys package {PKG} | grep -E 'versionName|versionCode'").strip())
     adb(f"shell pm grant {PKG} android.permission.RECORD_AUDIO")
-    log("dens", adb("shell wm density").strip(), adb("shell wm size").strip())
     select_ime()
     adb("shell cmd uimode night no"); time.sleep(2)
     launch()
-    shot("settings_top_light_nomodel")
-    tap(find_scroll("test_field"), "test_field"); time.sleep(4)
-    shot("kb_expanded_light_nomodel")
-    hide_kb()
-    swipe_down(); swipe_down(); swipe_down(); swipe_down()
-    # download the model through the first step's button
-    root = dump()
-    btn = find(root, rid="step_button")
+    shot("settings_system_top_light")
+    root = dump(); btn = find(root, rid="step_button")
     tap(btn, "download"); time.sleep(4)
-    shot("settings_downloading_light")
     t0 = time.time()
     while time.time() - t0 < 900:
         root = dump()
-        if find(root, contains="روی گوشی است"): log("model ready after", int(time.time() - t0), "s"); break
-        e = find(root, contains="خطا")
-        if e: log("download error visible"); shot("settings_download_error"); break
+        if find(root, contains="روی گوشی است") or find(root, contains="is on this phone"):
+            log("model ready after", int(time.time() - t0), "s"); break
+        if find(root, contains="خطا") or find(root, contains="Error:"): log("download error visible"); shot("settings_download_error"); break
         time.sleep(8)
-    shot("settings_top_light")
-    swipe_up(); shot("settings_mid_light")
-    swipe_up(); swipe_up(); shot("settings_bottom_light")
+    # English (explicit)
+    set_lang("lang_en")
     swipe_down(); swipe_down(); swipe_down(); swipe_down()
-    keyboard_states("light")
+    shot("settings_en_top_light")
+    swipe_up(); shot("settings_en_mid_light")
+    swipe_up(); swipe_up(); shot("settings_en_bottom_light")
+    swipe_down(); swipe_down(); swipe_down(); swipe_down()
+    open_kb()
+    adb("shell input text 'Hello%sGoya%skeyboard'"); adb("shell input keyevent 66")
+    adb("shell input text 'second%sline%shere'"); adb("shell input keyevent 66")
+    adb("shell input text 'third%sline'"); time.sleep(1)
+    jl_en = joystick_shots("en_light")
+    mic_states("en_light")
+    hide_kb()
+    # Persian
+    set_lang("lang_fa")
+    swipe_down(); swipe_down(); swipe_down(); swipe_down()
+    shot("settings_fa_top_light")
+    swipe_up(); swipe_up(); swipe_up(); shot("settings_fa_bottom_light")
+    swipe_down(); swipe_down(); swipe_down(); swipe_down()
+    open_kb()
+    joystick_shots("fa_light")
+    mic_states("fa_light")
+    hide_kb()
     # dark
     adb("shell cmd uimode night yes"); time.sleep(3)
     launch()
-    shot("settings_top_dark")
-    swipe_up(); shot("settings_mid_dark")
-    swipe_up(); swipe_up(); shot("settings_bottom_dark")
+    shot("settings_fa_top_dark")
+    open_kb()
+    joystick_shots("fa_dark")
+    hide_kb()
+    set_lang("lang_en")
     swipe_down(); swipe_down(); swipe_down(); swipe_down()
-    keyboard_states("dark")
+    shot("settings_en_top_dark")
+    swipe_up(); swipe_up(); swipe_up(); shot("settings_en_bottom_dark")
+    swipe_down(); swipe_down(); swipe_down(); swipe_down()
+    open_kb()
+    joystick_shots("en_dark")
+    hide_kb()
+    # back to System (follows the emulator's English)
+    set_lang("lang_system"); swipe_down(); swipe_down(); swipe_down(); swipe_down(); shot("settings_system_top_dark")
     adb("shell cmd uimode night no")
     lc = adb("logcat -d", timeout=120)
     open(f"{OUT}/logcat.txt", "w").write(lc)
