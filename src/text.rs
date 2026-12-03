@@ -45,6 +45,14 @@ impl Typer {
         }
     }
 
+    /// Forgets the target (nothing was typed / the focus left the text field): the next text starts a fresh
+    /// history and live typing never backspaces into whatever has the focus now.
+    pub fn forget(&mut self) {
+        self.win = 0;
+        self.typed.clear();
+        self.shown.clear();
+    }
+
     pub fn last(&self) -> Option<char> {
         self.typed.last().copied()
     }
@@ -123,6 +131,17 @@ mod tests {
         assert_eq!(t.commit("ها", true), vec![Act::Text("ها".into())]);
         t.focus(2);
         assert_eq!(t.commit("x", false), vec![Act::Text("x".into())]);
+    }
+
+    #[test]
+    fn forget_never_backspaces_later() {
+        let mut t = Typer::default();
+        t.focus(7);
+        t.partial("abc", false);
+        t.forget();
+        t.focus(7);
+        // the old live text is not "on screen" any more as far as Goya knows: no Back
+        assert_eq!(t.commit("abd", false), vec![Act::Text("abd".into())]);
     }
 
     #[test]

@@ -172,7 +172,7 @@ fn paint(hdc: HDC, cw: i32, ch: i32) {
     let (status, kind) = a.bar_status();
     let accent = match kind {
         1 => 0xE5484D,
-        2 => 0xD9822B,
+        2 | 4 => 0xD9822B,
         3 => 0x5B5570,
         _ => 0x7B5CF0,
     };

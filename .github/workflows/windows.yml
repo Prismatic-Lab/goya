@@ -116,6 +116,16 @@ jobs:
           if ($n2 -lt 2) { "RESULT: FAIL (posted click not registered)" | Tee-Object -Append click.txt; throw "the posted click on the mic was not registered" }
           if ($fgAfter -eq $bar) { "RESULT: FAIL (bar took the focus)" | Tee-Object -Append click.txt; throw "the bar became the foreground window" }
           "RESULT: PASS" | Tee-Object -Append click.txt
+      - name: "Smoke: gate blocks typing on the taskbar, desktop and File Explorer"
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\gate\gate-smoke.ps1 -Exe target\release\Goya.exe -Part shell
+      - name: "Smoke: gate allows Notepad (exact text; waits for a held Ctrl)"
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\gate\gate-smoke.ps1 -Exe target\release\Goya.exe -Part notepad
+      - name: "Smoke: Chrome / Edge textarea"
+        continue-on-error: true
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\gate\gate-smoke.ps1 -Exe target\release\Goya.exe -Part browser
+      - name: Collect goya.log
+        if: always()
+        run: if (Test-Path "$env:LOCALAPPDATA\Goya\goya.log") { Copy-Item "$env:LOCALAPPDATA\Goya\goya.log" goya-log-final.txt }
       - name: Package
         run: |
           $ver = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value

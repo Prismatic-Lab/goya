@@ -4,6 +4,7 @@ mod barlayout;
 mod catalog;
 mod cli;
 mod engine;
+mod gate;
 mod resample;
 mod settings;
 mod store;

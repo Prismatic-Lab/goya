@@ -8,6 +8,7 @@ pub mod http;
 pub mod input;
 pub mod settings_ui;
 pub mod sys;
+pub mod target;
 
 use crate::engine::{Cmd, Engine, Out};
 use crate::settings::Settings;
@@ -15,6 +16,7 @@ use crate::store::Store;
 use crate::text::{self, Act, Typer};
 use crate::{catalog, engine};
 use std::collections::VecDeque;
+use std::time::{Duration, Instant};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
@@ -31,6 +33,18 @@ pub const WM_DL: u32 = WM_APP + 3;
 pub const WM_SHOWBAR: u32 = WM_APP + 4;
 pub const WM_MICERR: u32 = WM_APP + 5;
 const HOTKEY_ID: i32 = 1;
+/// msg-window timer: typing waits for held modifier keys
+const T_FLUSH: usize = 7;
+/// give up waiting for modifiers after this long (the text is copied instead)
+const MOD_WAIT: Duration = Duration::from_secs(4);
+pub const NOTICE_NO_TARGET: &str = "جایی برای تایپ نیست — متن کپی شد";
+const NOTICE_KEYS: &str = "کلیدهای Ctrl/Alt/Win رها نشد — متن کپی شد";
+
+/// Recognizer output waiting to be typed (each one goes through the gate on its own).
+enum Batch {
+    Commit { text: String, join: bool },
+    Partial { text: String, join: bool },
+}
 const MSG_CLASS: PCWSTR = w!("GoyaMsgWindow");
 
 #[derive(Default, Clone)]
@@ -73,6 +87,12 @@ pub struct App {
     lang_event: Option<String>,
     last_lang: String,
     typer: Typer,
+    pending: VecDeque<Batch>,
+    pending_since: Option<Instant>,
+    /// text that could not be typed in this session (on the clipboard and on the bar)
+    pub held: String,
+    /// short notice on the bar (why the text was not typed)
+    pub notice: String,
     pub dl: Option<Download>,
     pub status: String,
     pub hotkey_ok: bool,
@@ -121,6 +141,9 @@ pub fn main() {
     if args.len() > 1 && args[1] != "--autostart" && args[1] != "--show-settings" {
         unsafe {
             let _ = windows::Win32::System::Console::AttachConsole(windows::Win32::System::Console::ATTACH_PARENT_PROCESS);
+        }
+        if args[1] == "--test-type" {
+            std::process::exit(test_type(&args));
         }
         let code = crate::cli::run(&args, root, &http::WinHttp).unwrap_or_else(|| {
             println!("Goya {}: unknown option. Options: --version, --selftest, --download, --selftest-installed", env!("CARGO_PKG_VERSION"));
@@ -196,6 +219,10 @@ unsafe fn run_app(root: PathBuf) {
         lang_event: None,
         last_lang: String::new(),
         typer: Typer::default(),
+        pending: VecDeque::new(),
+        pending_since: None,
+        held: String::new(),
+        notice: String::new(),
         dl: None,
         status: String::new(),
         hotkey_ok: false,
@@ -268,6 +295,10 @@ unsafe extern "system" fn msg_proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
                 WM_RBUTTONUP | WM_CONTEXTMENU => a.show_menu(),
                 _ => {}
             }
+            LRESULT(0)
+        }
+        WM_TIMER if wp.0 == T_FLUSH => {
+            a.flush();
             LRESULT(0)
         }
         WM_DL => {
@@ -643,6 +674,8 @@ impl App {
                 self.mic_denied = false;
                 self.status.clear();
                 self.partial.clear();
+                self.held.clear();
+                self.notice.clear();
                 self.bar.set_anim(true);
                 self.add_tray();
                 log("listening: started (mic open)");
@@ -686,9 +719,104 @@ impl App {
         log("listening: stopped");
     }
 
-    fn focus_typer(&mut self) {
-        let fg = unsafe { GetForegroundWindow() };
-        self.typer.focus(fg.0 as u64);
+    // ---------- typing (gated) ----------
+    fn queue(&mut self, b: Batch) {
+        // live mode: only the newest not-final text matters
+        if matches!(b, Batch::Partial { .. }) && matches!(self.pending.back(), Some(Batch::Partial { .. })) {
+            self.pending.pop_back();
+        }
+        self.pending.push_back(b);
+        self.flush();
+    }
+
+    /// Text that will not be typed: kept on the bar and copied to the clipboard.
+    fn hold(&mut self, text: &str, notice: &str) {
+        let t = text.trim();
+        if t.is_empty() {
+            return;
+        }
+        if !self.held.is_empty() {
+            self.held.push(' ');
+        }
+        self.held.push_str(t);
+        let ok = target::copy_to_clipboard(self.msg_hwnd, &self.held);
+        self.notice = notice.to_string();
+        log(&format!("held {} chars (clipboard {})", t.chars().count(), if ok { "ok" } else { "FAILED" }));
+    }
+
+    /// Types what is waiting: first waits until no modifier key is held (never injecting key-ups), then asks the
+    /// gate before every batch, so focus moving to a non-text place mid-dictation pauses typing.
+    pub fn flush(&mut self) {
+        if self.pending.is_empty() {
+            self.pending_since = None;
+            unsafe {
+                let _ = KillTimer(self.msg_hwnd, T_FLUSH);
+            }
+            return;
+        }
+        let mods = input::modifiers_down(self.cfg.hotkey_vk);
+        if !mods.is_empty() {
+            let since = *self.pending_since.get_or_insert_with(|| {
+                log(&format!("typing waits: {} held", mods.join("+")));
+                Instant::now()
+            });
+            if since.elapsed() > MOD_WAIT {
+                log(&format!("typing gave up waiting for {}", mods.join("+")));
+                self.typer.forget();
+                while let Some(b) = self.pending.pop_front() {
+                    if let Batch::Commit { text, .. } = b {
+                        self.hold(&text, NOTICE_KEYS);
+                    }
+                }
+                self.pending_since = None;
+                unsafe {
+                    let _ = KillTimer(self.msg_hwnd, T_FLUSH);
+                }
+                self.bar.redraw();
+            } else {
+                unsafe {
+                    SetTimer(self.msg_hwnd, T_FLUSH, 40, None);
+                }
+            }
+            return;
+        }
+        self.pending_since = None;
+        unsafe {
+            let _ = KillTimer(self.msg_hwnd, T_FLUSH);
+        }
+        while let Some(b) = self.pending.pop_front() {
+            let t = target::check();
+            log(&format!("{} [{} ms]", crate::gate::describe(&t.probe, t.verdict), t.ms));
+            if !t.verdict.allowed() {
+                self.typer.forget();
+                if let Batch::Commit { text, .. } = b {
+                    self.hold(&text, NOTICE_NO_TARGET);
+                }
+                continue;
+            }
+            self.typer.focus(t.key());
+            let (acts, commit) = match &b {
+                Batch::Commit { text, join } => (self.typer.commit(text, *join), true),
+                Batch::Partial { text, join } => {
+                    (if text.is_empty() { self.typer.clear_partial() } else { self.typer.partial(text, *join) }, false)
+                }
+            };
+            let sent = input::type_acts(&acts, t.fg, self.cfg.hotkey_vk);
+            if sent.complete {
+                if commit {
+                    self.notice.clear();
+                }
+            } else {
+                log(&format!("typing interrupted after {} chars: {}", sent.chars, sent.why));
+                self.typer.forget();
+                if commit {
+                    let all: String = acts.iter().filter_map(|a| if let Act::Text(s) = a { Some(s.as_str()) } else { None }).collect();
+                    let rest: String = all.chars().skip(sent.chars).collect();
+                    self.hold(&rest, NOTICE_NO_TARGET);
+                }
+            }
+        }
+        self.bar.redraw();
     }
 
     // ---------- recognizer output ----------
@@ -724,9 +852,7 @@ impl App {
                     if let Some(s) = text::latest_script(&t) {
                         self.recog_script = Some(s);
                     }
-                    self.focus_typer();
-                    let acts = self.typer.commit(&t, join);
-                    exec(&acts);
+                    self.queue(Batch::Commit { text: t, join });
                 }
                 Out::Partial { text, join } => {
                     if let Some(s) = text::latest_script(&text) {
@@ -734,9 +860,7 @@ impl App {
                     }
                     let t = if self.cfg.punctuation { text.clone() } else { text::strip_punct(&text) };
                     if self.cfg.live_typing {
-                        self.focus_typer();
-                        let acts = if t.is_empty() { self.typer.clear_partial() } else { self.typer.partial(&t, join) };
-                        exec(&acts);
+                        self.queue(Batch::Partial { text: t, join });
                     }
                     self.partial = text;
                 }
@@ -753,9 +877,17 @@ impl App {
         self.bar.redraw();
     }
 
+    fn notice_line(&self) -> String {
+        if self.held.is_empty() {
+            self.notice.clone()
+        } else {
+            format!("{}: {}", self.notice, self.held)
+        }
+    }
+
     /// Text shown on the bar's status / mic pill.
     pub fn bar_status(&self) -> (String, u32) {
-        // (text, kind: 0 normal, 1 listening, 2 needs action, 3 busy)
+        // (text, kind: 0 normal, 1 listening, 2 needs action, 3 busy, 4 notice: text not typed)
         if let Some(d) = &self.dl {
             let s = d.state.lock().unwrap();
             let pct = if s.total > 0 { s.done * 100 / s.total } else { 0 };
@@ -769,7 +901,13 @@ impl App {
             if !self.partial.is_empty() {
                 return (self.partial.clone(), 1);
             }
+            if !self.notice.is_empty() {
+                return (self.notice_line(), 4);
+            }
             return ("در حال شنیدن…".into(), 1);
+        }
+        if !self.notice.is_empty() {
+            return (self.notice_line(), 4);
         }
         if !self.model_ready(&self.cfg.model) {
             return ("دانلود مدل".into(), 2);
@@ -784,15 +922,65 @@ impl App {
     }
 }
 
-fn exec(acts: &[Act]) {
-    for a in acts {
-        match a {
-            Act::Back(n) => {
-                input::backspace(*n);
-            }
-            Act::Text(s) => {
-                input::text(s);
-            }
+/// `Goya.exe --test-type TEXT [--delay MS] [--out FILE]`: runs the real typing path once (wait for modifiers,
+/// gate, SendInput or clipboard) against whatever has the focus after the delay, without the UI. Exit codes:
+/// 0 typed, 3 blocked (copied to the clipboard), 4 typing interrupted, 5 modifiers never released. Used by the
+/// GitHub Actions smoke tests.
+fn test_type(args: &[String]) -> i32 {
+    let opt = |n: &str| args.iter().position(|a| a == n).and_then(|i| args.get(i + 1)).cloned();
+    let text = args.get(2).cloned().unwrap_or_default();
+    let out = opt("--out");
+    let delay: u64 = opt("--delay").and_then(|s| s.parse().ok()).unwrap_or(0);
+    let _ = std::fs::create_dir_all(data_dir());
+    let mut report = String::new();
+    let mut line = |s: &str| {
+        println!("{s}");
+        log(&format!("test-type: {s}"));
+        report.push_str(s);
+        report.push('\n');
+        if let Some(p) = &out {
+            let _ = std::fs::write(p, &report);
         }
+    };
+    std::thread::sleep(Duration::from_millis(delay));
+    let t0 = Instant::now();
+    let mut waited = false;
+    loop {
+        let m = input::modifiers_down(0);
+        if m.is_empty() {
+            break;
+        }
+        if !waited {
+            line(&format!("waiting for {}", m.join("+")));
+            waited = true;
+        }
+        if t0.elapsed() > MOD_WAIT {
+            line("RESULT: modifiers never released");
+            return 5;
+        }
+        std::thread::sleep(Duration::from_millis(40));
     }
+    if waited {
+        line(&format!("modifiers released after {} ms", t0.elapsed().as_millis()));
+    }
+    let t = target::check();
+    line(&format!("{} [{} ms]", crate::gate::describe(&t.probe, t.verdict), t.ms));
+    let code = if t.verdict.allowed() {
+        let sent = input::type_acts(&[Act::Text(text.clone())], t.fg, 0);
+        if sent.complete {
+            line(&format!("RESULT: typed {} chars", sent.chars));
+            0
+        } else {
+            line(&format!("RESULT: interrupted after {} chars ({})", sent.chars, sent.why));
+            4
+        }
+    } else {
+        let ok = target::copy_to_clipboard(HWND::default(), &text);
+        line(&format!("RESULT: blocked, nothing typed; clipboard {}", if ok { "set" } else { "FAILED" }));
+        3
+    };
+    std::thread::sleep(Duration::from_millis(300));
+    let fg_after = unsafe { GetForegroundWindow() };
+    line(&format!("foreground before={:?} after={:?} same={}", t.fg.0, fg_after.0, t.fg == fg_after));
+    code
 }
