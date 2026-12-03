@@ -99,7 +99,8 @@ jobs:
           $n1 = @(Select-String -Path $log -Pattern 'bar click: mic').Count
           "input click: bar clicks logged=$n1, foreground before=$fgBefore after=$fgAfter" | Tee-Object -Append click.txt
           # 2) the same click as window messages (WM_LBUTTONDOWN / WM_LBUTTONUP at the mic's client point)
-          $bar = [W]::FindWindow("GoyaBar", $null)
+          $bar = [W]::FindWindow("GoyaBar", [NullString]::Value)
+          "bar hwnd=$bar" | Tee-Object -Append click.txt
           $lp = [IntPtr](($cy -shl 16) -bor $cx)
           [W]::PostMessage($bar, 0x0201, [IntPtr]1, $lp) | Out-Null
           Start-Sleep -Milliseconds 80
