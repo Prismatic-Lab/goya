@@ -93,21 +93,19 @@
       </LinearLayout>
     </LinearLayout>
 
-    <!-- punctuation row (filled in code; follows the recognition language) -->
+    <!-- punctuation row (filled in code): 7 equal keys in Persian reading order, always laid out RTL so ؟ is at the
+         right edge and ؛ at the left: ؟ ! ، [touchpad] . : ؛ (English glyphs ? ! , . : ; in the same places) -->
     <LinearLayout android:id="@+id/kb_punct"
         android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="8dp"
-        android:orientation="horizontal"/>
+        android:orientation="horizontal" android:layoutDirection="rtl"/>
 
-    <!-- bottom row: [cursor touchpad] [space (hold or drag = touchpad too)] -->
+    <!-- bottom row: space alone, full width (tap = space; hold or drag = touchpad too) -->
     <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="8dp"
         android:orientation="horizontal">
-      <com.google.android.material.button.MaterialButton android:id="@+id/kb_pad"
-          style="@style/Widget.Goya.Key.Pad"
-          android:layout_width="56dp" android:layout_height="48dp" android:layout_marginRight="8dp"
-          android:contentDescription="@string/kb_pad_desc"/>
       <com.google.android.material.button.MaterialButton android:id="@+id/kb_space"
           style="@style/Widget.Goya.Key"
           android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
+          android:layout_marginLeft="3dp" android:layout_marginRight="3dp"
           android:text="@string/kb_space" android:textSize="14sp" android:textColor="?attr/colorOnSurfaceVariant"
           android:contentDescription="@string/kb_space_desc"/>
     </LinearLayout>

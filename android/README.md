@@ -1,8 +1,24 @@
-# گویا (Goya) — offline Persian voice keyboard for Android — v0.3.1
+# گویا (Goya) — offline Persian voice keyboard for Android — v0.3.2
 
 An Android input method (IME) that types what you say, fully on-device, using Telegram's open-source speech engine
 [tinyasr](https://github.com/dkaraush/tinyasr) (Zipformer2 transducer, int4, streaming with live re-decodes, Silero VAD,
 punctuation and capitalization). Package `com.sivr.goya`, minSdk 24, arm64-v8a only.
+
+## Screenshots (v0.3.2, Android 14 emulator)
+Punctuation row, right to left: `؟ ! ، [touchpad] . : ؛` (English: `? ! , [touchpad] . : ;` in the same places);
+space alone on the bottom row.
+
+| Keyboard · فارسی · light | Keyboard · English · light | Keyboard · فارسی · dark | Keyboard · English · dark |
+|---|---|---|---|
+| <img src="docs/screenshots/keyboard_fa_light.webp" width="200"> | <img src="docs/screenshots/keyboard_en_light.webp" width="200"> | <img src="docs/screenshots/keyboard_fa_dark.webp" width="200"> | <img src="docs/screenshots/keyboard_en_dark.webp" width="200"> |
+
+| Touchpad in use · فارسی | Touchpad in use · English · dark | Compact bar | |
+|---|---|---|---|
+| <img src="docs/screenshots/touchpad_fa_light.webp" width="200"> | <img src="docs/screenshots/touchpad_en_dark.webp" width="200"> | <img src="docs/screenshots/compact_fa_light.webp" width="200"> | |
+
+| Settings · فارسی · light | Settings · English · light | Settings · فارسی · dark | Settings · English · dark |
+|---|---|---|---|
+| <img src="docs/screenshots/settings_fa_light.webp" width="200"> | <img src="docs/screenshots/settings_en_light.webp" width="200"> | <img src="docs/screenshots/settings_fa_dark.webp" width="200"> | <img src="docs/screenshots/settings_en_dark.webp" width="200"> |
 
 ## How it works
 - **Engine in the APK, model downloaded once.** `libgoya.so` (~0.8 MB: tinyasr compiled for `aarch64-linux-android`
@@ -24,7 +40,8 @@ punctuation and capitalization). Package `com.sivr.goya`, minSdk 24, arm64-v8a o
   fallback scheme generated from the brand seed `#5B3FD6` (`res/values*/themes.xml`). Material Symbols (rounded)
   vector icons (`res/drawable/ms_*.xml`), Vazirmatn font on every text.
 - **Cursor touchpad (since 0.3.1, `ime/CursorTouchpad`, `ime/CursorBidi`).** A small trackpad key, the size of the
-  other keys (expanded: left of space, 56x48dp; compact bar: between 🌐 and the mic, 48dp), styled as a quiet M3
+  other keys (expanded: since 0.3.2 in the middle of the punctuation row, same size as the punctuation keys; compact
+  bar: between 🌐 and the mic, 48dp), styled as a quiet M3
   surface (surfaceContainerHighest, hairline outline, trackpad glyph; while in use it stays pressed with a 2dp primary
   outline). Works like a laptop trackpad: RELATIVE movement, the cursor moves in proportion to finger travel, about
   one character per 9dp sideways and one line per 20dp up/down, with mild acceleration for fast swipes (up to 2x);
@@ -50,12 +67,13 @@ punctuation and capitalization). Package `com.sivr.goya`, minSdk 24, arm64-v8a o
     opens the app when something is missing), settings icon button. Middle: tonal keys 🌐 (long-press: picker) and ⌄
     collapse; a **large mic FAB** (primary; while listening it turns error-red, morphs from rounded square to circle,
     and two halo rings breathe with the mic level); tonal backspace (hold to repeat) and enter (primary container;
-    shows the IME action label برو/جستجو/ارسال/بعدی/تمام). Punctuation row of surface keys that **follows the
-    language**: Persian/Arabic-script `؟ ، . ! « » ؛` (laid out RTL) or English `? , . ! " ' ;`. Space bar.
+    shows the IME action label برو/جستجو/ارسال/بعدی/تمام). Punctuation row (since 0.3.2): 7 equal keys in Persian
+    reading order, right edge to left edge: `؟ ! ، [touchpad] . : ؛`. The glyphs **follow the language**; English
+    uses `? ! , [touchpad] . : ;` in the same places (the row is never mirrored, so the touchpad and every mark keep
+    their position). Below it, the **space bar alone, full width** (tap = space; hold or drag = touchpad).
     Language rule: a fixed language on the chip decides; on auto it is the script of the latest recognized text
     (Arabic script vs Latin, latest letter wins), then tinyasr's `language` event, then the text before the cursor,
-    then the model (en-fa → Persian). Closing marks remove the space before them and add one after; `«` adds a space
-    before and none after; `"` `'` are typed as-is.
+    then the model (en-fa → Persian). Marks remove the space before them and add one after.
   - **Collapsed (جمع):** one 56 dp bar (48 dp targets): ⌃ expand, 🌐, a wide mic pill (primary; error-red with a level
     meter and the latest live words while listening; tertiary «دانلود مدل» / «اجازه میکروفون» when it can't start),
     enter, backspace.
@@ -99,6 +117,8 @@ to install over the previous one.
   fresh process sees the model as ready without downloading (what happens after an app update).
 
 ## Versions
+- **0.3.2** (code 5): touchpad key moved into the middle of the punctuation row (`؟ ! ، [touchpad] . : ؛`; `«` `»`
+  and English `"` `'` removed, `:` added); space bar alone on the bottom row, full width.
 - **0.3.1** (code 4): cursor touchpad (trackpad-like, expanded + compact, space drag/hold), app language setting (System / فارسی /
   English) with full English translation.
 - **0.3.0** (code 3): Material Design 3 redesign (keyboard + app screen), dynamic color, dark mode, live preview,

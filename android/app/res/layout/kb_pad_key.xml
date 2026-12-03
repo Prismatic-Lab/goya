@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- cursor touchpad key inside the punctuation row: same size as the punctuation keys -->
+<com.google.android.material.button.MaterialButton xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/kb_pad"
+    style="@style/Widget.Goya.Key.Pad"
+    android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+    android:layout_marginLeft="3dp" android:layout_marginRight="3dp"
+    android:contentDescription="@string/kb_pad_desc"/>

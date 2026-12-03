@@ -56,11 +56,11 @@ import org.json.JSONObject;
 /**
  * The voice keyboard (Material 3, follows the wallpaper colors on Android 12+, light/dark with the system):
  * live text as composing text plus a live preview, and the few keys needed to fix it up. Two layouts:
- * expanded (large mic FAB, language chip, preview/status, a punctuation row that follows the recognition language,
- * touchpad + space) and collapsed (one thin bar: expand, globe, touchpad, mic pill, enter, backspace). The last layout
+ * expanded (large mic FAB, language chip, preview/status, a punctuation row ؟ ! ، [touchpad] . : ؛ whose glyphs
+ * follow the recognition language, a full-width space bar) and collapsed (one thin bar: expand, globe, touchpad, mic pill, enter, backspace). The last layout
  * is remembered. UI language follows the app setting (Lang); the view is rebuilt when it changes.
  *
- * Cursor touchpad (since 0.3.1): a small trackpad key (both layouts), or a long-press / sideways drag on space, moves
+ * Cursor touchpad (since 0.3.1; in the middle of the punctuation row since 0.3.2): a trackpad key (both layouts), or a long-press / sideways drag on space, moves
  * the cursor like a laptop trackpad: relative to how far the finger travels (CursorTouchpad: ~9dp per character,
  * ~20dp per line, mild acceleration for fast swipes), tracking the finger anywhere until it lifts, with a haptic tick
  * per step. Left/right are VISUAL:
@@ -93,7 +93,7 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
     private View halo1, halo2;
     private MaterialButton enterBtn;
     private LinearLayout punctRow;
-    private final MaterialButton[] punctKeys = new MaterialButton[7];
+    private final MaterialButton[] punctKeys = new MaterialButton[6];
     // collapsed
     private MaterialCardView cMic;
     private ImageView cMicIcon;
@@ -108,8 +108,11 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
     private float micCorner = -1;
     private String liveDone = "";       // text committed during the current listening session (for the preview)
 
-    private static final String[] PUNCT_FA = {"؟", "،", ".", "!", "«", "»", "؛"};
-    private static final String[] PUNCT_EN = {"?", ",", ".", "!", "\"", "'", ";"};
+    // Punctuation row (0.3.2, Amir's order), Persian reading order from the right edge: ؟ ! ، [touchpad] . : ؛
+    // The English set puts its equivalents in the same places (the row is never mirrored).
+    private static final String[] PUNCT_FA = {"؟", "!", "،", ".", ":", "؛"};
+    private static final String[] PUNCT_EN = {"?", "!", ",", ".", ":", ";"};
+    private static final int PAD_SLOT = 3;  // touchpad is the 4th key from the right (the middle of 7)
     private static final int SCRIPT_NONE = 0, SCRIPT_ARABIC = 1, SCRIPT_LATIN = 2;
     private int lastScript = SCRIPT_NONE;   // script of the latest recognized text (decides the auto punctuation row)
 
@@ -223,13 +226,14 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
         punctRow = v.findViewById(R.id.kb_punct);
         LayoutInflater li = LayoutInflater.from(tc);
         for (int i = 0; i < punctKeys.length; i++) {
+            if (i == PAD_SLOT) punctRow.addView(li.inflate(R.layout.kb_pad_key, punctRow, false));
             final MaterialButton k = (MaterialButton) li.inflate(R.layout.kb_punct_key, punctRow, false);
             punctKeys[i] = k;
             punctRow.addView(k);
             bind(k, new Runnable() { public void run() { typePunct(k.getText().toString()); } });
         }
         setupSpace(v.findViewById(R.id.kb_space));
-        setupPadKey(v.findViewById(R.id.kb_pad));
+        setupPadKey(punctRow.findViewById(R.id.kb_pad));
 
         // collapsed
         v.findViewById(R.id.kc_expand).setOnClickListener(new View.OnClickListener() { public void onClick(View b) { haptic(b); setCollapsed(false, true); } });
@@ -557,8 +561,7 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
         boolean fa = arabicPunct();
         String[] set = fa ? PUNCT_FA : PUNCT_EN;
         for (int i = 0; i < punctKeys.length; i++) punctKeys[i].setText(set[i]);
-        // Persian row reads right-to-left (؟ at the right edge), English left-to-right
-        punctRow.setLayoutDirection(fa ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        // one fixed physical order for both sets (laid out RTL in kb_root.xml): ؟/? right edge, touchpad middle, ؛/; left edge
     }
 
     private void deleteOne() {

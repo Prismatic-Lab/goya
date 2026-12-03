@@ -93,3 +93,7 @@ GPL-3.0-or-later (tinyasr and its models are GPL-3.0). See LICENSE and THIRD_PAR
 
 ## Android
 The Android voice keyboard (Goya for Android, IME `com.sivr.goya`) lives in [`android/`](android/README.md).
+Current version: Android v0.3.2. More screenshots (light/dark, فارسی/English, touchpad, settings):
+[android/README.md → Screenshots](android/README.md#screenshots-v032-android-14-emulator).
+
+<img src="android/docs/screenshots/keyboard_fa_light.webp" width="200"> <img src="android/docs/screenshots/touchpad_fa_light.webp" width="200"> <img src="android/docs/screenshots/keyboard_en_dark.webp" width="200"> <img src="android/docs/screenshots/settings_fa_light.webp" width="200">
