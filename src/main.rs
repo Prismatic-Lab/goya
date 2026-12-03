@@ -1,5 +1,6 @@
 //! Goya (گویا) for Windows: offline system-wide voice typing with tinyasr. GPL-3.0-or-later.
 #![cfg_attr(windows, windows_subsystem = "windows")]
+mod barlayout;
 mod catalog;
 mod cli;
 mod engine;

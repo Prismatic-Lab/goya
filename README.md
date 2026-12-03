@@ -1,25 +1,25 @@
-# گویا (Goya) for Windows — offline system-wide voice typing — v0.1.0
+# گویا (Goya) for Windows — offline system-wide voice typing — v0.1.1
 
 Types what you say into whichever window has the focus, fully offline, with Telegram's open-source speech engine
 [tinyasr](https://github.com/dkaraush/tinyasr) (pinned at `5144cc9dc6251fc6f451d59f3431e1664ab07fc3`). Windows
-companion of the Android keyboard (same models, same download/versioning scheme, same punctuation rules).
+companion of the Android keyboard (same models, same download/versioning scheme).
 Persian quick start for users: `packaging/README.txt` (shipped in the zip as README.txt).
 
 ## How it works
 - **One program, no installer, no DLLs of its own** (`Goya.exe`, Rust + `windows` crate, raw Win32 + GDI/GDI+;
   imports only system DLLs). Windows 10/11, x64 (an arm64 build is produced by `build.sh` too).
-- **Floating bar** (`src/win/bar.rs`): `WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_TOOLWINDOW` popup that answers
-  `WM_MOUSEACTIVATE` with `MA_NOACTIVATE`, so clicking it never takes the focus from the app you type in. Drag it by
-  the grip (or the mic pill / space bar); position and mode are saved. Rounded corners via DWM on Windows 11.
-  - *Collapsed*: grip, ⌃ expand, mic pill (purple ready, red with a level-scaled pulse while listening and the live
-    text inside it, amber when the model or mic permission is missing, grey while busy), ⏎, ⌫ (hold to repeat),
-    — hide to tray.
-  - *Expanded*: language chip (auto / each language of the model, e.g. خودکار / فا / EN), status line with the live
-    text, ⚙ settings, ⌄ collapse, —; a punctuation row that follows the language (Persian `؟ ، . ! « » ؛`, laid out
-    RTL, or English `? , . ! " ' ;`), space, big mic, ⌫, ⏎. Row choice = Android's: fixed chip, else the script of
-    the latest recognized text, then tinyasr's language event, then the text Goya typed before in that window, then
-    the model (en-fa → Persian). Closing marks remove the space before them and add one after; `«` adds a space
-    before; `"` `'` as is. A key pressed while a sentence is still open finalizes it first.
+- **Floating bar** (`src/win/bar.rs`, geometry + click logic in `src/barlayout.rs`, unit-tested): a
+  `WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_TOOLWINDOW` popup (not layered/transparent, `WM_NCHITTEST` = client)
+  that answers `WM_MOUSEACTIVATE` with `MA_NOACTIVATE`, so clicking it never takes the focus from the app you type
+  in. Since 0.1.1 it has a single control: the **mic pill** (purple ready, red with a level-scaled pulse while
+  listening and the live text inside it, amber when the model or mic permission is missing, grey while busy).
+  Drag the bar by the grip on the left (or by the pill once the pointer moves); right-click = the tray menu.
+  Position is saved. Rounded corners via DWM on Windows 11. Hide/show it from the tray icon.
+  - 0.1.0 click bug: `WM_LBUTTONUP` called `ReleaseCapture()` before reading the pressed button; ReleaseCapture
+    sends `WM_CAPTURECHANGED` synchronously, whose handler cleared the press, so no click ever fired. 0.1.1 decides
+    the click (`Press::release`) first, then releases the capture.
+  - 0.1.0's expanded mode, Enter/Backspace/punctuation/space keys, language chip and the `mode` setting are gone.
+- **Run log**: `%LOCALAPPDATA%\Goya\goya.log` (fresh each start): bar geometry, clicks, listening start/stop.
 - **Typing** (`src/win/input.rs`, `src/text.rs`): `SendInput` with `KEYEVENTF_UNICODE` (UTF-16 units: Persian,
   ZWNJ, emoji work under any keyboard layout); held Ctrl/Alt/Shift/Win are released first. **Default: only final
   text is typed** — tinyasr `commit` events (words that never change) plus whatever is open when you stop; the

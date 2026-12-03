@@ -33,14 +33,6 @@ pub const WM_MICERR: u32 = WM_APP + 5;
 const HOTKEY_ID: i32 = 1;
 const MSG_CLASS: PCWSTR = w!("GoyaMsgWindow");
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum Key {
-    Enter,
-    Back,
-    Space,
-    Punct(String),
-}
-
 #[derive(Default, Clone)]
 pub struct DlState {
     pub id: String,
@@ -81,8 +73,6 @@ pub struct App {
     lang_event: Option<String>,
     last_lang: String,
     typer: Typer,
-    pending_key: Option<Key>,
-    flush_tok: u32,
     pub dl: Option<Download>,
     pub status: String,
     pub hotkey_ok: bool,
@@ -107,6 +97,17 @@ pub fn fa_digits(s: &str) -> String {
 
 pub fn mb(bytes: u64) -> String {
     fa_digits(&format!("{:.1}", bytes as f64 / 1048576.0)).replace('.', "٫")
+}
+
+/// Short run log in %LOCALAPPDATA%\Goya\goya.log (started fresh each run): clicks, listening state, bar
+/// geometry. The click smoke test on GitHub Actions reads it.
+pub fn log(line: &str) {
+    use std::io::Write;
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    let t = START.get_or_init(std::time::Instant::now).elapsed().as_millis();
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(data_dir().join("goya.log")) {
+        let _ = writeln!(f, "[{t:>7} ms] {line}");
+    }
 }
 
 fn data_dir() -> PathBuf {
@@ -139,6 +140,9 @@ unsafe fn run_app(root: PathBuf) {
         }
         return;
     }
+    let _ = std::fs::create_dir_all(data_dir());
+    let _ = std::fs::write(data_dir().join("goya.log"), "");
+    log(&format!("Goya {} started", env!("CARGO_PKG_VERSION")));
     let _ = windows::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED);
     sys::init_common_controls();
@@ -192,8 +196,6 @@ unsafe fn run_app(root: PathBuf) {
         lang_event: None,
         last_lang: String::new(),
         typer: Typer::default(),
-        pending_key: None,
-        flush_tok: 0,
         dl: None,
         status: String::new(),
         hotkey_ok: false,
@@ -255,6 +257,7 @@ unsafe extern "system" fn msg_proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
         }
         WM_HOTKEY => {
             if wp.0 as i32 == HOTKEY_ID {
+                log("hotkey -> toggle listening");
                 a.toggle_listening();
             }
             LRESULT(0)
@@ -463,12 +466,6 @@ impl App {
         }
     }
 
-    pub fn set_mode(&mut self, expanded: bool) {
-        self.cfg.mode = if expanded { "expanded" } else { "collapsed" }.into();
-        self.save();
-        self.bar.relayout(true);
-    }
-
     pub fn set_lang(&mut self, l: &str) {
         self.cfg.lang = l.to_string();
         self.save();
@@ -480,25 +477,12 @@ impl App {
         settings_ui::refresh();
     }
 
-    pub fn cycle_lang(&mut self) {
-        let o = self.lang_options();
-        let i = o.iter().position(|x| *x == self.cfg.lang).unwrap_or(0);
-        let next = o[(i + 1) % o.len()].clone();
-        self.set_lang(&next);
-    }
-
     fn session_langs(&self) -> String {
         if self.cfg.lang != "auto" && self.model_langs.contains(&self.cfg.lang) {
             self.cfg.lang.clone()
         } else {
             String::new()
         }
-    }
-
-    /// The punctuation row: Persian (RTL) or English.
-    pub fn row_arabic(&self) -> bool {
-        let ml: Vec<&str> = self.model_langs.iter().map(|s| s.as_str()).collect();
-        text::row_is_arabic(&self.cfg.lang, self.recog_script, self.lang_event.as_deref(), self.typer.typed_script(), &ml)
     }
 
     // ---------- hotkey ----------
@@ -630,12 +614,14 @@ impl App {
             return;
         }
         if !self.model_ready(&self.cfg.model.clone()) {
+            log("listening: model missing -> download");
             settings_ui::open();
             let id = self.cfg.model.clone();
             self.start_download(&id, true);
             return;
         }
         if self.loaded.as_deref() != Some(self.cfg.model.as_str()) {
+            log("listening: waiting for the model to load");
             self.start_after_load = true;
             if !self.loading {
                 self.load_model();
@@ -659,8 +645,10 @@ impl App {
                 self.partial.clear();
                 self.bar.set_anim(true);
                 self.add_tray();
+                log("listening: started (mic open)");
             }
             Err(e) => {
+                log(&format!("listening: mic could not start: {e}"));
                 self.engine.send(Cmd::Stop);
                 if e == audio::DENIED {
                     self.mic_denied = true;
@@ -695,46 +683,12 @@ impl App {
         self.level.store(0, Ordering::Relaxed);
         self.bar.set_anim(false);
         self.add_tray();
-    }
-
-    // ---------- keys ----------
-    pub fn key(&mut self, k: Key) {
-        if self.listening && !self.partial.is_empty() && self.pending_key.is_none() {
-            // finalize the sentence first (like the Android keyboard), then the key
-            self.pending_key = Some(k);
-            self.flush_tok += 1;
-            self.engine.send(Cmd::Flush(self.flush_tok));
-        } else {
-            self.do_key(k);
-        }
+        log("listening: stopped");
     }
 
     fn focus_typer(&mut self) {
         let fg = unsafe { GetForegroundWindow() };
         self.typer.focus(fg.0 as u64);
-    }
-
-    fn do_key(&mut self, k: Key) {
-        self.focus_typer();
-        match k {
-            Key::Enter => {
-                input::enter();
-                self.typer.enter();
-            }
-            Key::Back => {
-                input::backspace(1);
-                self.typer.backspace();
-            }
-            Key::Space => {
-                let a = self.typer.space();
-                exec(&a);
-            }
-            Key::Punct(m) => {
-                let a = self.typer.punct(&m);
-                exec(&a);
-            }
-        }
-        self.bar.redraw();
     }
 
     // ---------- recognizer output ----------
@@ -746,6 +700,7 @@ impl App {
                 Out::Loaded(Ok(langs)) => {
                     self.loading = false;
                     self.loaded = Some(self.cfg.model.clone());
+                    log(&format!("model loaded: {}", self.cfg.model));
                     self.model_langs = langs;
                     self.status.clear();
                     if std::mem::take(&mut self.start_after_load) {
@@ -788,13 +743,6 @@ impl App {
                 Out::Lang(l) => {
                     self.last_lang = l.clone();
                     self.lang_event = Some(l);
-                }
-                Out::Flushed(tok) => {
-                    if tok == self.flush_tok {
-                        if let Some(k) = self.pending_key.take() {
-                            self.do_key(k);
-                        }
-                    }
                 }
                 Out::Stopped => {
                     self.partial.clear();

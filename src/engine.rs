@@ -9,8 +9,6 @@ pub enum Cmd {
     Load { asr: PathBuf, vad: PathBuf, threads: usize },
     Start { langs: String, start_lang: String, low_cpu: bool },
     Audio(Vec<f32>),
-    /// finish the sentence (final text out), keep listening with a fresh session; Out::Flushed(token) after
-    Flush(u32),
     Stop,
     Unload,
     Quit,
@@ -24,7 +22,6 @@ pub enum Out {
     /// the not-final text, replacing the previous one ("" when nothing is pending)
     Partial { text: String, join: bool },
     Lang(String),
-    Flushed(u32),
     Stopped,
     /// seconds of audio processed and seconds spent (for the real-time factor)
     Stats { audio: f64, cpu: f64 },
@@ -105,7 +102,6 @@ fn worker(rx: Receiver<Cmd>, out: Box<dyn Fn(Out) + Send>) {
     let mut models: Option<Box<Models>> = None;
     // The session borrows the boxed models; it is always dropped before they are.
     let mut session: Option<Session<'static>> = None;
-    let mut sess_args: Option<(String, String, bool)> = None;
     let mut pending: Option<Cmd> = None;
     let t0 = Instant::now();
     let (mut audio_s, mut cpu_s) = (0.0f64, 0.0f64);
@@ -134,7 +130,6 @@ fn worker(rx: Receiver<Cmd>, out: Box<dyn Fn(Out) + Send>) {
         match cmd {
             Cmd::Load { asr, vad, threads } => {
                 session = None;
-                sess_args = None;
                 models = None;
                 let r = (|| -> Result<Box<Models>, String> {
                     let a = std::fs::read(&asr).map_err(|e| format!("{}: {e}", asr.display()))?;
@@ -156,7 +151,6 @@ fn worker(rx: Receiver<Cmd>, out: Box<dyn Fn(Out) + Send>) {
             }
             Cmd::Unload => {
                 session = None;
-                sess_args = None;
                 models = None;
             }
             Cmd::Start { langs, start_lang, low_cpu } => {
@@ -165,7 +159,6 @@ fn worker(rx: Receiver<Cmd>, out: Box<dyn Fn(Out) + Send>) {
                 }
                 if let Some(m) = models.as_deref() {
                     session = Some(new_session(m, &langs, &start_lang, low_cpu));
-                    sess_args = Some((langs, start_lang, low_cpu));
                 }
             }
             Cmd::Audio(mut x) => {
@@ -187,25 +180,12 @@ fn worker(rx: Receiver<Cmd>, out: Box<dyn Fn(Out) + Send>) {
                     emit(out, evs);
                 }
             }
-            Cmd::Flush(tok) => {
-                if let Some(mut s) = session.take() {
-                    emit(out, s.finish());
-                    let lang = s.lang().to_string();
-                    drop(s);
-                    if let (Some(m), Some((l, _, low))) = (models.as_deref(), sess_args.as_ref()) {
-                        session = Some(new_session(m, l, &lang, *low));
-                    }
-                }
-                out(Out::Partial { text: String::new(), join: false });
-                out(Out::Flushed(tok));
-            }
             Cmd::Stop => {
                 if let Some(mut s) = session.take() {
                     let t = Instant::now();
                     emit(out, s.finish());
                     cpu_s += t.elapsed().as_secs_f64();
                 }
-                sess_args = None;
                 out(Out::Partial { text: String::new(), join: false });
                 out(Out::Stats { audio: audio_s, cpu: cpu_s });
                 out(Out::Stopped);

@@ -1,8 +1,5 @@
-//! Text rules shared with the Android keyboard: punctuation rows, language choice, spacing, live-text diffs.
+//! Text rules shared with the Android keyboard: spacing, script detection, live-text diffs.
 //! Pure logic (no Windows calls), so it is unit-tested on any host.
-
-pub const ROW_FA: [&str; 7] = ["؟", "،", ".", "!", "«", "»", "؛"];
-pub const ROW_EN: [&str; 7] = ["?", ",", ".", "!", "\"", "'", ";"];
 
 pub fn is_arabic_letter(c: char) -> bool {
     matches!(c as u32, 0x0600..=0x06FF | 0x0750..=0x077F | 0x08A0..=0x08FF | 0xFB50..=0xFDFF | 0xFE70..=0xFEFF)
@@ -12,33 +9,6 @@ pub fn is_arabic_letter(c: char) -> bool {
 /// Script of the latest letter in `s`: Some(true) Arabic script, Some(false) another script, None no letters.
 pub fn latest_script(s: &str) -> Option<bool> {
     s.chars().rev().find(|c| c.is_alphabetic()).map(is_arabic_letter)
-}
-
-pub fn is_arabic_lang(code: &str) -> bool {
-    matches!(code, "fa" | "ar" | "ur")
-}
-
-/// Which punctuation row to show (true: Persian / Arabic script, laid out RTL). Same order as Android: a fixed
-/// language on the chip decides; on auto the script of the latest recognized text, then tinyasr's language event,
-/// then the text typed before (our own history in the focused window), then the model (en-fa -> Persian).
-pub fn row_is_arabic(chip: &str, recognized: Option<bool>, lang_event: Option<&str>, typed_before: Option<bool>, model_langs: &[&str]) -> bool {
-    if chip != "auto" && !chip.is_empty() {
-        return is_arabic_lang(chip);
-    }
-    if let Some(r) = recognized {
-        return r;
-    }
-    if let Some(l) = lang_event {
-        return is_arabic_lang(l);
-    }
-    if let Some(t) = typed_before {
-        return t;
-    }
-    model_langs.iter().any(|l| is_arabic_lang(l))
-}
-
-fn is_closing(mark: &str) -> bool {
-    matches!(mark, "؟" | "،" | "." | "!" | "»" | "؛" | "?" | "," | ";" | ":")
 }
 
 /// Removes sentence punctuation (when auto-punctuation is off).
@@ -77,11 +47,6 @@ impl Typer {
 
     pub fn last(&self) -> Option<char> {
         self.typed.last().copied()
-    }
-
-    pub fn typed_script(&self) -> Option<bool> {
-        let s: String = self.typed.iter().collect();
-        latest_script(&s)
     }
 
     fn sep(&self, join: bool, text: &str) -> &'static str {
@@ -143,45 +108,6 @@ impl Typer {
         self.shown.clear();
         acts
     }
-
-    /// A punctuation key: closing marks remove the space before them and add one after; « adds a space before and
-    /// none after; " and ' are typed as they are.
-    pub fn punct(&mut self, mark: &str) -> Vec<Act> {
-        let mut acts = Vec::new();
-        if is_closing(mark) {
-            if self.last() == Some(' ') {
-                acts.push(Act::Back(1));
-                self.typed.pop();
-            }
-            let s = format!("{mark} ");
-            self.remember(&s);
-            acts.push(Act::Text(s));
-        } else if mark == "«" {
-            let s = match self.last() {
-                Some(c) if !c.is_whitespace() => " «",
-                _ => "«",
-            };
-            self.remember(s);
-            acts.push(Act::Text(s.into()));
-        } else {
-            self.remember(mark);
-            acts.push(Act::Text(mark.into()));
-        }
-        acts
-    }
-
-    pub fn space(&mut self) -> Vec<Act> {
-        self.remember(" ");
-        vec![Act::Text(" ".into())]
-    }
-
-    pub fn backspace(&mut self) {
-        self.typed.pop();
-    }
-
-    pub fn enter(&mut self) {
-        self.remember("\n");
-    }
 }
 
 #[cfg(test)]
@@ -189,22 +115,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn spacing_and_punct() {
+    fn spacing() {
         let mut t = Typer::default();
         t.focus(1);
         assert_eq!(t.commit("سلام", false), vec![Act::Text("سلام".into())]);
-        assert_eq!(t.commit("خوبی", false), vec![Act::Text(" خوبی".into())]);
-        assert_eq!(t.punct("؟"), vec![Act::Text("؟ ".into())]);
-        assert_eq!(t.commit("بله", false), vec![Act::Text("بله".into())]);
-        t.space();
-        assert_eq!(t.punct("،"), vec![Act::Back(1), Act::Text("، ".into())]);
-        assert_eq!(t.punct("«"), vec![Act::Text("«".into())]);
-        t.commit("کوه", false);
-        assert_eq!(t.punct("»"), vec![Act::Text("» ".into())]);
+        assert_eq!(t.commit("خوبی؟", false), vec![Act::Text(" خوبی؟".into())]);
+        assert_eq!(t.commit("ها", true), vec![Act::Text("ها".into())]);
         t.focus(2);
-        assert_eq!(t.punct("«"), vec![Act::Text("«".into())]);
-        t.commit("x", false);
-        assert_eq!(t.punct("«"), vec![Act::Text(" «".into())]);
+        assert_eq!(t.commit("x", false), vec![Act::Text("x".into())]);
     }
 
     #[test]
@@ -222,13 +140,7 @@ mod tests {
     }
 
     #[test]
-    fn rows() {
-        assert!(row_is_arabic("fa", Some(false), None, None, &["fa", "en"]));
-        assert!(!row_is_arabic("en", Some(true), None, None, &["fa", "en"]));
-        assert!(!row_is_arabic("auto", Some(false), Some("fa"), None, &["fa", "en"]));
-        assert!(row_is_arabic("auto", None, Some("fa"), None, &["fa", "en"]));
-        assert!(row_is_arabic("auto", None, None, None, &["fa", "en"]));
-        assert!(!row_is_arabic("auto", None, None, None, &["fr", "de"]));
+    fn scripts() {
         assert_eq!(latest_script("hello سلام"), Some(true));
         assert_eq!(latest_script("سلام hello!"), Some(false));
         assert_eq!(strip_punct("سلام، خوبی؟ Yes."), "سلام خوبی Yes");

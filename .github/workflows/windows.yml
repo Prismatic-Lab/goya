@@ -45,23 +45,76 @@ jobs:
           $p = Start-Process target\release\Goya.exe -ArgumentList '--selftest-installed','en-fa','tests\jfk.wav','--models-dir','models','--out','jfk.txt' -Wait -PassThru
           Get-Content jfk.txt -Encoding utf8
           if (-not (Select-String -Path jfk.txt -Pattern 'ask not what your country' -Quiet)) { throw "English transcript wrong" }
-      - name: "Smoke: GUI starts (tray, bar, settings) and stays up"
+      - name: "Smoke: GUI starts, real mouse click on the bar's mic toggles listening"
         continue-on-error: true
         run: |
           New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\Goya" | Out-Null
           Copy-Item -Recurse -Force models "$env:LOCALAPPDATA\Goya\models"
-          $p = Start-Process target\release\Goya.exe -ArgumentList '--show-settings' -PassThru
-          Start-Sleep -Seconds 12
+          $log = "$env:LOCALAPPDATA\Goya\goya.log"
+          $p = Start-Process target\release\Goya.exe -PassThru
+          for ($i = 0; $i -lt 40; $i++) { Start-Sleep -Milliseconds 500; if ((Test-Path $log) -and (Select-String -Path $log -Pattern 'model loaded' -Quiet)) { break } }
+          Start-Sleep -Seconds 1
           if ($p.HasExited) { throw "GUI exited with $($p.ExitCode)" }
-          "GUI running, pid $($p.Id), title: $((Get-Process -Id $p.Id).MainWindowTitle)" | Tee-Object gui.txt
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-          $g = [System.Drawing.Graphics]::FromImage($bmp)
-          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-          $bmp.Save("gui.png")
-          Get-Content "$env:LOCALAPPDATA\Goya\settings.ini"
+          Add-Type @"
+          using System; using System.Runtime.InteropServices;
+          public static class W {
+            [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+            [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+            [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
+            [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+            [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+          }
+          "@
+          [W]::SetProcessDPIAware() | Out-Null
+          function Shot($name) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("$name.png")
+            $geo = Select-String -Path $log -Pattern 'window=(-?\d+),(-?\d+),(-?\d+),(-?\d+)' | Select-Object -Last 1
+            if ($geo) {
+              $m = $geo.Matches[0].Groups; $l = [int]$m[1].Value; $t = [int]$m[2].Value; $r = [int]$m[3].Value; $bt = [int]$m[4].Value
+              $rect = New-Object System.Drawing.Rectangle ([Math]::Max(0, $l - 20)), ([Math]::Max(0, $t - 20)), ($r - $l + 40), ($bt - $t + 40)
+              try { $bmp.Clone($rect, $bmp.PixelFormat).Save("$name-bar.png") } catch { "crop failed: $_" }
+            }
+          }
+          Shot "gui"
+          $geo = Select-String -Path $log -Pattern 'mic_client=(\d+),(\d+) mic_screen=(-?\d+),(-?\d+)' | Select-Object -Last 1
+          if (-not $geo) { Get-Content $log; throw "no bar geometry in the log" }
+          $g = $geo.Matches[0].Groups
+          $cx = [int]$g[1].Value; $cy = [int]$g[2].Value; $sx = [int]$g[3].Value; $sy = [int]$g[4].Value
+          "mic at screen $sx,$sy (client $cx,$cy)" | Tee-Object click.txt
+          # 1) a real click through the input stack: SetCursorPos + mouse_event (same path as SendInput)
+          $fgBefore = [W]::GetForegroundWindow()
+          [W]::SetCursorPos($sx, $sy) | Out-Null
+          Start-Sleep -Milliseconds 300
+          [W]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80
+          [W]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
+          Start-Sleep -Seconds 3
+          $fgAfter = [W]::GetForegroundWindow()
+          Shot "after-click"
+          $n1 = @(Select-String -Path $log -Pattern 'bar click: mic').Count
+          "input click: bar clicks logged=$n1, foreground before=$fgBefore after=$fgAfter" | Tee-Object -Append click.txt
+          # 2) the same click as window messages (WM_LBUTTONDOWN / WM_LBUTTONUP at the mic's client point)
+          $bar = [W]::FindWindow("GoyaBar", $null)
+          $lp = [IntPtr](($cy -shl 16) -bor $cx)
+          [W]::PostMessage($bar, 0x0201, [IntPtr]1, $lp) | Out-Null
+          Start-Sleep -Milliseconds 80
+          [W]::PostMessage($bar, 0x0202, [IntPtr]0, $lp) | Out-Null
+          Start-Sleep -Seconds 2
+          $n2 = @(Select-String -Path $log -Pattern 'bar click: mic').Count
+          "posted click: bar clicks logged=$n2" | Tee-Object -Append click.txt
+          "---- goya.log" | Tee-Object -Append click.txt
+          Get-Content $log -Encoding utf8 | Tee-Object -Append click.txt
+          Copy-Item $log goya-log.txt
           Stop-Process -Id $p.Id -Force
+          if ($n1 -lt 1) { "RESULT: FAIL (real click not registered)" | Tee-Object -Append click.txt; throw "the real mouse click on the mic was not registered" }
+          if ($n2 -lt 2) { "RESULT: FAIL (posted click not registered)" | Tee-Object -Append click.txt; throw "the posted click on the mic was not registered" }
+          if ($fgAfter -eq $bar) { "RESULT: FAIL (bar took the focus)" | Tee-Object -Append click.txt; throw "the bar became the foreground window" }
+          "RESULT: PASS" | Tee-Object -Append click.txt
       - name: Package
         run: |
           $ver = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
@@ -81,5 +134,5 @@ jobs:
           name: smoke-logs
           path: |
             *.txt
-            gui.png
+            *.png
             models/*/manifest.json

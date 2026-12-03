@@ -72,14 +72,3 @@ pub fn lang_name(code: &str) -> String {
     }
     .to_string()
 }
-
-/// Short label on the language chip.
-pub fn lang_chip(code: &str) -> String {
-    match code {
-        "" | "auto" => "خودکار".into(),
-        "fa" => "فا".into(),
-        "ar" => "عر".into(),
-        "ur" => "ار".into(),
-        c => c.to_uppercase(),
-    }
-}

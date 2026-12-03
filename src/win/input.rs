@@ -79,7 +79,3 @@ pub fn key(k: VIRTUAL_KEY, times: usize) -> bool {
 pub fn backspace(n: usize) -> bool {
     key(VK_BACK, n)
 }
-
-pub fn enter() -> bool {
-    key(VK_RETURN, 1)
-}

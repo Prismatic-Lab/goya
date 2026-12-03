@@ -6,8 +6,6 @@ pub struct Settings {
     pub model: String,
     /// "auto" or a language code of the model
     pub lang: String,
-    /// "collapsed" | "expanded"
-    pub mode: String,
     pub bar_x: i32,
     pub bar_y: i32,
     pub bar_visible: bool,
@@ -27,7 +25,6 @@ impl Default for Settings {
         Settings {
             model: crate::catalog::DEFAULT_MODEL.into(),
             lang: "auto".into(),
-            mode: "collapsed".into(),
             bar_x: UNSET,
             bar_y: UNSET,
             bar_visible: true,
@@ -51,7 +48,6 @@ impl Settings {
             match k {
                 "model" if crate::catalog::find(v).is_some() && v != "vad" => s.model = v.into(),
                 "lang" => s.lang = v.into(),
-                "mode" if v == "collapsed" || v == "expanded" => s.mode = v.into(),
                 "bar_x" => s.bar_x = v.parse().unwrap_or(UNSET),
                 "bar_y" => s.bar_y = v.parse().unwrap_or(UNSET),
                 "bar_visible" => s.bar_visible = b,
@@ -68,8 +64,8 @@ impl Settings {
 
     pub fn save(&self, path: &PathBuf) {
         let t = format!(
-            "model={}\nlang={}\nmode={}\nbar_x={}\nbar_y={}\nbar_visible={}\nhotkey_mods={}\nhotkey_vk={}\nlive_typing={}\nlow_cpu={}\npunctuation={}\n",
-            self.model, self.lang, self.mode, self.bar_x, self.bar_y, self.bar_visible as u8, self.hotkey_mods,
+            "model={}\nlang={}\nbar_x={}\nbar_y={}\nbar_visible={}\nhotkey_mods={}\nhotkey_vk={}\nlive_typing={}\nlow_cpu={}\npunctuation={}\n",
+            self.model, self.lang, self.bar_x, self.bar_y, self.bar_visible as u8, self.hotkey_mods,
             self.hotkey_vk, self.live_typing as u8, self.low_cpu as u8, self.punctuation as u8
         );
         if let Some(d) = path.parent() {
