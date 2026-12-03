@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Goya 0.3.1 UI run on an emulator: upgrade install over 0.3.0, enable the IME, download the model, then
+"""Goya 0.3.2 UI run on an emulator: upgrade install over 0.3.1 (touchpad moved into the middle of the punctuation row
+؟ ! ، [pad] . : ؛, space alone full width), enable the IME, download the model, then
 screenshot: settings in English (System = emulator's en-US) and Persian, the keyboard in both UI languages, the cursor
 touchpad in use (key + space drag, expanded and compact) in light and dark, the mic states; checks hold-to-repeat
 backspace and space still work, and that the touchpad really moved the cursor. Exits 1 on a crash."""
@@ -130,8 +131,11 @@ def touchpad_shots(tag):
     top, W = geom()
     wdp = W / DENS
     shot(f"kb_expanded_{tag}")
-    pk = (int(36 * DENS), top + int(280 * DENS))            # touchpad key: 8dp pad + 56dp/2, bottom row
-    sp = (int((64 + wdp) / 2 * DENS), top + int(280 * DENS))
+    pk = (W // 2, top + int(224 * DENS))                     # touchpad key: middle of the 7-key punctuation row
+    sp = (W // 2, top + int(280 * DENS))                     # space: whole bottom row
+    kw = (wdp - 16) / 7
+    qk = (int((wdp - 8 - kw / 2) * DENS), top + int(224 * DENS))   # rightmost punctuation key (؟ / ?)
+    ck = (int((8 + kw * 2.5) * DENS), top + int(224 * DENS))       # 5th from the right (: )
     t0 = field_text()
     n0 = len(pad_logs())
     motion("DOWN", *pk); time.sleep(0.4)
@@ -154,6 +158,10 @@ def touchpad_shots(tag):
     # quick tap on space still types a space; hold-to-repeat backspace still deletes
     tap(sp, "space"); time.sleep(0.8); t2 = field_text()
     log("space tap:", repr(t1), "->", repr(t2), "OK" if t1 is not None and t2 is not None and len(t2) == len(t1) + 1 else "CHECK")
+    tap(qk, "rightmost punct"); time.sleep(0.8); tq = field_text()
+    tap(ck, "colon key"); time.sleep(0.8); tc = field_text()
+    log("punct keys:", repr(t2), "->", repr(tq), "->", repr(tc))
+    shot(f"punct_typed_{tag}")
     bk = (int((wdp - 8 - (wdp - 16 - 132) / 4) * DENS), top + int((6 + 48 + 6 + 31) * DENS))
     motion("DOWN", *bk); time.sleep(1.3); motion("UP", *bk); time.sleep(0.8)
     t3 = field_text(); log("backspace hold:", repr(t2), "->", repr(t3))
@@ -198,8 +206,8 @@ def main():
     log(adb("shell getprop ro.build.version.release").strip(), adb("shell getprop ro.product.cpu.abilist").strip(),
         adb("shell getprop persist.sys.locale").strip(), adb("shell getprop ro.product.locale").strip())
     adb("logcat -c")
-    log(adb("install apk/goya-0.3.0.apk", timeout=300).strip())
-    r = adb("install -r apk/goya-0.3.1.apk", timeout=300).strip(); log("upgrade:", r)
+    log(adb("install apk/goya-0.3.1.apk", timeout=300).strip())
+    r = adb("install -r apk/goya-0.3.2.apk", timeout=300).strip(); log("upgrade:", r)
     if "Success" not in r: log("UPGRADE FAILED"); raise SystemExit(1)
     log(adb(f"shell dumpsys package {PKG} | grep -E 'versionName|versionCode'").strip())
     adb(f"shell pm grant {PKG} android.permission.RECORD_AUDIO")
