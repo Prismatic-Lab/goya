@@ -119,6 +119,7 @@ def field_text():
 
 def joystick_shots(tag):
     """Expanded keyboard: hold the joystick key and steer; hold space and steer; then the compact bar's key."""
+    time.sleep(1.5)
     top, W = geom()
     wdp = W / DENS
     shot(f"kb_expanded_{tag}")
@@ -174,8 +175,13 @@ def open_kb():
 
 def set_lang(rid):
     hide_kb()
-    p = find_scroll(rid)
+    p = None
+    for i in range(6):
+        p = find(dump(), rid=rid)
+        if p and p[2][3] < 2250: break
+        swipe_up()
     tap(p, rid); time.sleep(3)
+    log("ui lang now:", adb(f"shell run-as {PKG} cat shared_prefs/goya.xml | grep ui_lang").strip())
 
 def main():
     adb("wait-for-device")
