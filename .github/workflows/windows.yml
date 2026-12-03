@@ -1,0 +1,85 @@
+name: windows
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc -V
+      - name: Unit tests
+        run: cargo test --release
+      - name: Build (x86_64-pc-windows-msvc)
+        run: cargo build --release
+      - name: "Smoke: exe starts (--version)"
+        run: |
+          $p = Start-Process target\release\Goya.exe -ArgumentList '--version','--out','version.txt' -Wait -PassThru
+          Get-Content version.txt -Encoding utf8
+          if ($p.ExitCode -ne 0) { throw "exit $($p.ExitCode)" }
+      - name: "Smoke: model download with WinHTTP, interrupted then resumed"
+        run: |
+          $p = Start-Process target\release\Goya.exe -ArgumentList '--download','en-fa','--models-dir','models','--stop-after','8000000','--out','dl1.txt' -Wait -PassThru
+          Get-Content dl1.txt -Encoding utf8
+          if ($p.ExitCode -ne 10) { throw "expected cancelled (10), got $($p.ExitCode)" }
+          $p = Start-Process target\release\Goya.exe -ArgumentList '--download','en-fa','--models-dir','models','--out','dl2.txt' -Wait -PassThru
+          Get-Content dl2.txt -Encoding utf8
+          if ($p.ExitCode -ne 0) { throw "exit $($p.ExitCode)" }
+          if (-not (Select-String -Path dl2.txt -Pattern 'resumed_from=[1-9]' -Quiet)) { throw "did not resume" }
+          Get-Content models\en-fa\manifest.json
+      - name: "Smoke: transcribe sample WAVs (Persian + English)"
+        run: |
+          $p = Start-Process target\release\Goya.exe -ArgumentList '--selftest-installed','en-fa','tests\fa.wav','--models-dir','models','--out','fa.txt' -Wait -PassThru
+          Get-Content fa.txt -Encoding utf8
+          if ($p.ExitCode -ne 0) { throw "exit $($p.ExitCode)" }
+          $t = Get-Content fa.txt -Encoding utf8 -Raw
+          if (-not $t.Contains([string][char]0x0633 + [char]0x0644 + [char]0x0627 + [char]0x0645)) { throw "Persian transcript missing" }
+          $p = Start-Process target\release\Goya.exe -ArgumentList '--selftest-installed','en-fa','tests\jfk.wav','--models-dir','models','--out','jfk.txt' -Wait -PassThru
+          Get-Content jfk.txt -Encoding utf8
+          if (-not (Select-String -Path jfk.txt -Pattern 'ask not what your country' -Quiet)) { throw "English transcript wrong" }
+      - name: "Smoke: GUI starts (tray, bar, settings) and stays up"
+        continue-on-error: true
+        run: |
+          New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\Goya" | Out-Null
+          Copy-Item -Recurse -Force models "$env:LOCALAPPDATA\Goya\models"
+          $p = Start-Process target\release\Goya.exe -ArgumentList '--show-settings' -PassThru
+          Start-Sleep -Seconds 12
+          if ($p.HasExited) { throw "GUI exited with $($p.ExitCode)" }
+          "GUI running, pid $($p.Id), title: $((Get-Process -Id $p.Id).MainWindowTitle)" | Tee-Object gui.txt
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("gui.png")
+          Get-Content "$env:LOCALAPPDATA\Goya\settings.ini"
+          Stop-Process -Id $p.Id -Force
+      - name: Package
+        run: |
+          $ver = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
+          New-Item -ItemType Directory -Force dist\Goya | Out-Null
+          Copy-Item target\release\Goya.exe, LICENSE, THIRD_PARTY.md dist\Goya\
+          Copy-Item packaging\README.txt dist\Goya\README.txt
+          Compress-Archive -Path dist\Goya -DestinationPath "dist\goya-windows-$ver.zip"
+          Get-FileHash "dist\goya-windows-$ver.zip", target\release\Goya.exe
+          (Get-Item target\release\Goya.exe).Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: goya-windows
+          path: dist/*.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-logs
+          path: |
+            *.txt
+            gui.png
+            models/*/manifest.json

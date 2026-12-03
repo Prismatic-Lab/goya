@@ -1,0 +1,7 @@
+# Cross-compiling from Linux with llvm-mingw (https://github.com/mstorsjo/llvm-mingw); see build.sh.
+[target.x86_64-pc-windows-gnullvm]
+linker = "x86_64-w64-mingw32-clang"
+rustflags = ["-C", "target-feature=+crt-static"]
+[target.aarch64-pc-windows-gnullvm]
+linker = "aarch64-w64-mingw32-clang"
+rustflags = ["-C", "target-feature=+crt-static"]

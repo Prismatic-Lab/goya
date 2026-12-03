@@ -1,0 +1,30 @@
+// Goya resources: icons (1 app, 2 listening), manifest (DPI, common controls v6), version info.
+#pragma code_page(65001)
+1 ICON "goya.ico"
+2 ICON "goya-rec.ico"
+1 24 "goya.manifest"
+1 VERSIONINFO
+FILEVERSION 0,1,0,0
+PRODUCTVERSION 0,1,0,0
+FILEOS 0x40004
+FILETYPE 0x1
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "Sivr"
+      VALUE "FileDescription", "Goya - offline voice typing"
+      VALUE "FileVersion", "0.1.0"
+      VALUE "InternalName", "Goya"
+      VALUE "LegalCopyright", "GPL-3.0-or-later"
+      VALUE "OriginalFilename", "Goya.exe"
+      VALUE "ProductName", "Goya"
+      VALUE "ProductVersion", "0.1.0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END
