@@ -285,6 +285,8 @@ pub fn open() {
         build(h);
         apply_theme(h);
         size_and_center(h, true);
+        // no focus rings until the keyboard is used (Tab clears this through IsDialogMessage)
+        SendMessageW(h, WM_CHANGEUISTATE, WPARAM(((UISF_HIDEFOCUS | UISF_HIDEACCEL) << 16) as usize | UIS_SET as usize), LPARAM(0));
         let _ = ShowWindow(h, SW_SHOWNORMAL);
         let _ = SetForegroundWindow(h);
         refresh();
