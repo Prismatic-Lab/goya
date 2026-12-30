@@ -91,16 +91,40 @@ impl Painter {
         Painter { hdc, g, texts: Vec::new() }
     }
 
-    pub fn rrect(&self, x: f32, y: f32, w: f32, h: f32, r: f32, color: u32) {
+    fn rpath(x: f32, y: f32, w: f32, h: f32, r: f32) -> *mut GpPath {
         unsafe {
             let mut p = std::ptr::null_mut();
             GdipCreatePath(FillModeAlternate, &mut p);
             let d = (2.0 * r).min(w).min(h);
+            if d <= 0.5 {
+                GdipAddPathRectangle(p, x, y, w, h);
+                return p;
+            }
             GdipAddPathArc(p, x, y, d, d, 180.0, 90.0);
             GdipAddPathArc(p, x + w - d, y, d, d, 270.0, 90.0);
             GdipAddPathArc(p, x + w - d, y + h - d, d, d, 0.0, 90.0);
             GdipAddPathArc(p, x, y + h - d, d, d, 90.0, 90.0);
             GdipClosePathFigure(p);
+            p
+        }
+    }
+
+    /// Outline of a rounded rectangle, the stroke inside the given box.
+    pub fn rrect_stroke(&self, x: f32, y: f32, w: f32, h: f32, r: f32, width: f32, color: u32) {
+        unsafe {
+            let hw = width / 2.0;
+            let p = Self::rpath(x + hw, y + hw, w - width, h - width, (r - hw).max(0.0));
+            let mut pen = std::ptr::null_mut();
+            GdipCreatePen1(color, width, UnitPixel, &mut pen);
+            GdipDrawPath(self.g, pen, p);
+            GdipDeletePen(pen);
+            GdipDeletePath(p);
+        }
+    }
+
+    pub fn rrect(&self, x: f32, y: f32, w: f32, h: f32, r: f32, color: u32) {
+        unsafe {
+            let p = Self::rpath(x, y, w, h, r);
             let mut b = std::ptr::null_mut();
             GdipCreateSolidFill(color, &mut b);
             GdipFillPath(self.g, b as *mut GpBrush, p);
@@ -183,6 +207,34 @@ fn fit_tail(hdc: HDC, s: Vec<u16>, maxw: i32) -> Vec<u16> {
         }
     }
     Vec::new()
+}
+
+/// Draws one string with GDI (Uniscribe shaping; `flags` = DT_*).
+pub fn draw_text(hdc: HDC, s: &str, r: RECT, face: &str, px: i32, bold: bool, color: u32, flags: DRAW_TEXT_FORMAT) {
+    unsafe {
+        SetBkMode(hdc, TRANSPARENT);
+        let old = SelectObject(hdc, font(face, px, bold));
+        SetTextColor(hdc, colorref(color));
+        let mut v: Vec<u16> = s.encode_utf16().collect();
+        let mut r = r;
+        DrawTextW(hdc, &mut v, &mut r, flags | DT_NOPREFIX);
+        SelectObject(hdc, old);
+    }
+}
+
+/// Width in pixels of a single line.
+pub fn text_width(hdc: HDC, s: &str, face: &str, px: i32, bold: bool) -> i32 {
+    unsafe {
+        let old = SelectObject(hdc, font(face, px, bold));
+        let w = width(hdc, &s.encode_utf16().collect::<Vec<u16>>());
+        SelectObject(hdc, old);
+        w
+    }
+}
+
+/// COLORREF for an 0xRRGGBB color.
+pub fn cref(rgb: u32) -> COLORREF {
+    colorref(rgb)
 }
 
 pub fn hstr(s: &str) -> HSTRING {

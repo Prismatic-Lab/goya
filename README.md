@@ -1,4 +1,4 @@
-# گویا (Goya) for Windows — offline system-wide voice typing — v0.1.2
+# گویا (Goya) for Windows — offline system-wide voice typing — v0.1.3
 
 Types what you say into whichever window has the focus, fully offline, with Telegram's open-source speech engine
 [tinyasr](https://github.com/dkaraush/tinyasr) (pinned at `5144cc9dc6251fc6f451d59f3431e1664ab07fc3`). Windows
@@ -62,9 +62,25 @@ Persian quick start for users: `packaging/README.txt` (shipped in the zip as REA
   `{id,file,sha256,size,gz_size,commit,tinyasr}`; WinHTTP with `Range` resume from `download.part`, sha256 check,
   gunzip, atomic rename. Sources: raw.githubusercontent.com at the pinned commit, fallback dkaraush.github.io.
   App updates never re-download (only a new sha pin does); a model tinyasr refuses is deleted and fetched again.
-- **Settings window** (`src/win/settings_ui.rs`): Persian RTL (`WS_EX_LAYOUTRTL`), Vazirmatn (embedded, loaded
-  with `AddFontMemResourceEx`); model list (download/use/delete/stop), progress, hotkey, live typing, punctuation,
-  low-CPU, start with Windows, mic privacy link, a test box. Settings: `%LOCALAPPDATA%\Goya\settings.ini`.
+- **Settings window** (`src/win/settings_ui.rs`): since 0.1.3 custom drawn in the Android app's Material 3 look —
+  purple tonal palette (seed `#6750A4`), light **and dark** (follows Windows "app mode", switches live on
+  `WM_SETTINGCHANGE`; dark title bar via `DWMWA_USE_IMMERSIVE_DARK_MODE`, title bar tinted to the window color on
+  Windows 11 via `DWMWA_CAPTION_COLOR`), rounded cards, pill buttons with hover/pressed state layers, M3 switches
+  instead of checkboxes, an owner-drawn model list (radio mark, state chip: فعال / نصب‌شده / دانلود ٪ / نیمه‌کاره),
+  a rounded progress bar, and Vazirmatn (embedded, OFL, loaded with `AddFontMemResourceEx`). Two columns
+  (models | shortcut, switches, test box), 884×656 DIP, centered, per-monitor DPI (`WM_DPICHANGED` re-lays it out).
+  Persian RTL is laid out by hand (no `WS_EX_LAYOUTRTL`, so GDI+ and double buffering draw in screen coordinates).
+  All focusable parts are still real child windows (owner-draw `BUTTON`s, `LISTBOX`, `EDIT`, hotkey control),
+  so Tab/Space/arrows and screen readers work. Settings: `%LOCALAPPDATA%\Goya\settings.ini`.
+
+## Changes
+- **0.1.3** — new settings window design (Material 3 like the Android app, light/dark, switches, model cards,
+  hover states, high-DPI); version resource fixed (it still said 0.1.1); CI takes light/dark screenshots of the
+  settings window (artifact `settings-screenshots`), builds an arm64 exe too, and publishes a GitHub release with
+  the bare `Goya.exe` (+ `Goya-arm64.exe`, zip) for tags `windows-v*`. Typing, gate, models: unchanged.
+- **0.1.2** — editable-target gate (UIA + caret), never injects modifiers/Enter, waits for released keys, copies
+  blocked text.
+- **0.1.1** — bar click fix, mic-only bar, click smoke test.
 
 ## Command line (self-tests, no UI)
 ```
@@ -83,7 +99,9 @@ Goya.exe --test-type "متن" [--delay MS] [--out FILE]                # one gat
   download/resume test, transcribes `tests/*.wav`, starts the GUI (real mouse click on the bar), runs the gate
   smoke tests (`tests/gate/gate-smoke.ps1`: taskbar / desktop / File Explorer must be blocked with nothing launched,
   foreground unchanged and the text on the clipboard; Notepad must receive the exact text, also when Ctrl is held
-  first; Chrome/Edge textarea) and packages `goya-windows-<ver>.zip`.
+  first; Chrome/Edge textarea), screenshots the settings window in light and dark mode, builds arm64 too and
+  packages `goya-windows-<ver>.zip` + the bare exe. A tag `windows-v<ver>` (must match Cargo.toml) also creates
+  the GitHub release from `packaging/RELEASE_NOTES.md`.
 - **Linux cross-compile**: `./build.sh` (rustup targets `*-pc-windows-gnullvm` + [llvm-mingw](https://github.com/mstorsjo/llvm-mingw);
   links `res/goya-<arch>.o`). `res/build-res.sh` regenerates the resource files from `res/goya.rc`.
 - Host (Linux/macOS) build = self-tests only: `cargo test --release && cargo run --release -- --selftest …`.
