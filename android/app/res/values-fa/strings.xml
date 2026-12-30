@@ -121,4 +121,7 @@
   <string name="lang_zh">چینی</string>
   <string name="lang_join">" + "</string>
   <string name="mb">%1$s مگابایت</string>
+  <string name="opt_editor_title">ویراستار فارسی</string>
+  <string name="opt_editor_sub">نیم‌فاصله (می‌روم، کتاب‌ها)، ی و ک، اعداد فارسی و فاصلهٔ نشانه‌ها را درست کند</string>
+  <string name="st_select_mode">حالت انتخاب: بکشید تا انتخاب شود · یک ضربه برای خروج</string>
 </resources>

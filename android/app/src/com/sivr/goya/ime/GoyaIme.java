@@ -102,6 +102,12 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
     private MaterialButton cEnterBtn;
 
     private CursorTouchpad pad;
+    // Selection mode (0.4.0): double-tap the touchpad key; while on, the touchpad extends a selection from an anchor.
+    private boolean selMode;
+    private int selAnchor = -1, selFocus = -1;
+    private long padDownT, padLastTapUp;
+    private boolean padDouble;
+    private MaterialButton padKeyE, padKeyC;
     private String builtLang = "";
     private ValueAnimator breath, shapeAnim;
     private float level, breathV;
@@ -167,6 +173,7 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
         }
         composing = false;
         if (pad != null) pad.end();
+        setSelMode(false);
         stopBreath();
         super.onFinishInputView(finishingInput);
     }
@@ -234,6 +241,7 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
         }
         setupSpace(v.findViewById(R.id.kb_space));
         setupPadKey(punctRow.findViewById(R.id.kb_pad));
+        padKeyE = punctRow.findViewById(R.id.kb_pad);
 
         // collapsed
         v.findViewById(R.id.kc_expand).setOnClickListener(new View.OnClickListener() { public void onClick(View b) { haptic(b); setCollapsed(false, true); } });
@@ -249,6 +257,7 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
         bind(cEnterBtn, new Runnable() { public void run() { pressEnter(); } });
         setupBackspace(v.findViewById(R.id.kc_back));
         setupPadKey(v.findViewById(R.id.kc_pad));
+        padKeyC = v.findViewById(R.id.kc_pad);
 
         halo1.setBackground(Ui.circle(c(R.attr.colorError)));
         halo2.setBackground(Ui.circle(c(R.attr.colorError)));
@@ -334,6 +343,10 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
                 case MotionEvent.ACTION_DOWN:
                     if (Build.VERSION.SDK_INT >= 21 && view.getBackground() != null) view.getBackground().setHotspot(e.getX(), e.getY());
                     view.getParent().requestDisallowInterceptTouchEvent(true);
+                    padDownT = e.getEventTime();
+                    padDouble = padDownT - padLastTapUp < DOUBLE_TAP_MS;
+                    padLastTapUp = 0;
+                    if (padDouble && !selMode) setSelMode(true);
                     haptic(view);
                     pad.start(view, e.getRawX(), e.getRawY(), e.getEventTime(), multiLine());
                     return true;
@@ -345,12 +358,47 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
                     pad.move(e.getRawX(), e.getRawY(), e.getEventTime());
                     return true;
                 case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
+                case MotionEvent.ACTION_CANCEL: {
                     pad.end();
+                    boolean tap = e.getActionMasked() == MotionEvent.ACTION_UP && padSteps == 0
+                            && e.getEventTime() - padDownT < TAP_MS;
+                    if (tap && !padDouble) {
+                        if (selMode) setSelMode(false);          // a single tap leaves selection mode
+                        padLastTapUp = e.getEventTime();         // may be the first half of a double-tap
+                    }
+                    padLook();
                     return true;
+                }
             }
             return false;
         }});
+    }
+
+    private static final long DOUBLE_TAP_MS = 320, TAP_MS = 260;
+    private int padSteps;
+
+    /** Selection mode on/off: the touchpad keys keep a primary outline and tint, and the preview says what to do. */
+    private void setSelMode(boolean on) {
+        if (selMode == on) return;
+        selMode = on;
+        selAnchor = selFocus = -1;
+        if (on) {
+            if (state == ST_LISTENING) { afterStop = null; stopListening(); }
+            if (status != null) setPreview(s(R.string.st_select_mode), PV_ACTION, false);
+        } else {
+            refreshStatus();
+        }
+        padLook();
+    }
+
+    private void padLook() {
+        for (MaterialButton b : new MaterialButton[]{padKeyE, padKeyC}) {
+            if (b == null || (pad != null && pad.active() && b.isPressed())) continue;
+            b.setStrokeColor(Ui.csl(c(selMode ? R.attr.colorPrimary : R.attr.colorOutlineVariant)));
+            b.setStrokeWidth(selMode ? dp(2) : dp(1));
+            b.setIconTint(Ui.csl(c(selMode ? R.attr.colorOnPrimaryContainer : R.attr.colorOnSurfaceVariant)));
+            b.setBackgroundTintList(Ui.csl(c(selMode ? R.attr.colorPrimaryContainer : R.attr.colorSurfaceContainerHighest)));
+        }
     }
 
     /** Space: a tap types a space; holding it (350 ms) or dragging it sideways turns it into the touchpad
@@ -419,13 +467,22 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
             // live dictation owns the composing text: finish it first, the cursor moves once it is final
             if (state == ST_LISTENING) { afterStop = null; stopListening(); }
         }
-        public void onPadEnd(View host, int steps) { padActive(host, false); Log.i("Goya", "touchpad: " + steps + " steps"); }
+        public void onPadEnd(View host, int steps) {
+            padSteps = steps;
+            padActive(host, false);
+            padLook();
+            Log.i("Goya", "touchpad: " + steps + " steps" + (selMode ? " (select)" : ""));
+        }
         public void tick(View host) {
             if (host != null && prefs.haptic()) host.performHapticFeedback(Build.VERSION.SDK_INT >= 27
                     ? HapticFeedbackConstants.TEXT_HANDLE_MOVE : HapticFeedbackConstants.CLOCK_TICK,
                     HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
         }
-        public boolean step(int axis, int dir) { return state == ST_IDLE && (axis == 0 ? stepChar(dir > 0) : stepLine(dir > 0)); }
+        public boolean step(int axis, int dir) {
+            if (state != ST_IDLE) return false;
+            if (selMode) return axis == 0 ? stepSelect(dir > 0) : stepSelectLine(dir > 0);
+            return axis == 0 ? stepChar(dir > 0) : stepLine(dir > 0);
+        }
     };
 
     /** One user-perceived character visually left/right (see CursorBidi for the bidi rule). */
@@ -473,6 +530,86 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
         if (n == 0) return false;
         int p = selStart + dir * n;
         return ic.setSelection(p, p);
+    }
+
+    /** Text around the selection: before / selected / after and absolute positions (-1 when the editor hides them). */
+    private static final class Around { CharSequence before, selected, after; int start = -1, end = -1; }
+
+    private Around around(InputConnection ic) {
+        Around r = new Around();
+        if (Build.VERSION.SDK_INT >= 31) {
+            android.view.inputmethod.SurroundingText st = ic.getSurroundingText(64, 64, 0);
+            if (st != null && st.getText() != null && st.getSelectionStart() >= 0) {
+                CharSequence t = st.getText();
+                int a = Math.min(st.getSelectionStart(), st.getSelectionEnd()), b = Math.max(st.getSelectionStart(), st.getSelectionEnd());
+                r.before = t.subSequence(0, a); r.after = t.subSequence(b, t.length()); r.selected = t.subSequence(a, b);
+                if (st.getOffset() >= 0) { r.start = st.getOffset() + a; r.end = st.getOffset() + b; }
+            }
+        }
+        if (r.before == null) {
+            r.before = ic.getTextBeforeCursor(64, 0);
+            r.after = ic.getTextAfterCursor(64, 0);
+            r.selected = ic.getSelectedText(0);
+        }
+        if (r.selected == null) r.selected = "";
+        if (r.start < 0) {
+            ExtractedText et = null;
+            try { et = ic.getExtractedText(new ExtractedTextRequest(), 0); } catch (Exception ignored) {}
+            if (et != null && et.selectionStart >= 0) {
+                r.start = et.startOffset + Math.min(et.selectionStart, et.selectionEnd);
+                r.end = et.startOffset + Math.max(et.selectionStart, et.selectionEnd);
+            }
+        }
+        return r;
+    }
+
+    /** Selection mode: move the selection's free end (focus) one character visually; the anchor stays put. */
+    private boolean stepSelect(boolean visualRight) {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return false;
+        if (composing) { ic.finishComposingText(); composing = false; prefix = null; }
+        Around r = around(ic);
+        if (r.start < 0) {
+            // positions unknown: shift + arrow extends the selection in standard editors
+            sendShifted(visualRight ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT);
+            return true;
+        }
+        if (selAnchor < 0 || Math.min(selAnchor, selFocus) != r.start || Math.max(selAnchor, selFocus) != r.end) {
+            selAnchor = r.start; selFocus = r.end;     // (re)start from what the editor shows
+        }
+        CharSequence b, a;
+        if (selFocus == r.end) { b = TextUtilsCat(r.before, r.selected); a = r.after; }
+        else { b = r.before; a = TextUtilsCat(r.selected, r.after); }
+        int dir = CursorBidi.logicalDir(b, a, visualRight, arabicPunct());
+        int n = dir < 0 ? CursorBidi.clusterBefore(b) : CursorBidi.clusterAfter(a);
+        if (n == 0) return false;
+        selFocus += dir * n;
+        return ic.setSelection(Math.min(selAnchor, selFocus), Math.max(selAnchor, selFocus));
+    }
+
+    private static CharSequence TextUtilsCat(CharSequence x, CharSequence y) {
+        return (x == null ? "" : x.toString()) + (y == null ? "" : y.toString());
+    }
+
+    /** Selection mode, vertical: shift + up/down (the editor knows its lines), then pick up where the focus went. */
+    private boolean stepSelectLine(boolean down) {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null || !multiLine()) return false;
+        if (composing) { ic.finishComposingText(); composing = false; prefix = null; }
+        CharSequence edge = down ? ic.getTextAfterCursor(1, 0) : ic.getTextBeforeCursor(1, 0);
+        if (edge == null || edge.length() == 0) return false;
+        sendShifted(down ? KeyEvent.KEYCODE_DPAD_DOWN : KeyEvent.KEYCODE_DPAD_UP);
+        selAnchor = selFocus = -1;   // re-read on the next horizontal step
+        return true;
+    }
+
+    private void sendShifted(int code) {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return;
+        long t = android.os.SystemClock.uptimeMillis();
+        int meta = KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON;
+        ic.sendKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, meta));
+        ic.sendKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0, meta));
     }
 
     /** One line up/down with DPAD keys (the editor knows its own line layout). Single-line fields: nothing. */
@@ -899,11 +1036,22 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
                 JSONObject ev = arr.getJSONObject(i);
                 String type = ev.optString("type");
                 if (type.equals("commit")) {
-                    String text = words(ev.optJSONArray("words"));
+                    String text = edit(words(ev.optJSONArray("words")));
                     if (text.isEmpty()) {
                         if (composing) ic.setComposingText("", 1);
                     } else {
-                        ic.commitText(prefixFor(ic) + text, 1);
+                        String full = prefixFor(ic) + text;
+                        if (prefs.editor() && Virastar.persian(text)) {
+                            // join «می» + verb / word + «ها» split across two commits
+                            if (composing) { ic.setComposingText("", 1); composing = false; }
+                            String[] j = Virastar.joint(ic.getTextBeforeCursor(24, 0), full);
+                            if (j != null) {
+                                int del = Integer.parseInt(j[0]);
+                                if (del > 0) ic.deleteSurroundingText(del, 0);
+                                full = j[1];
+                            }
+                        }
+                        ic.commitText(full, 1);
                         noteRecognized(text);
                         liveDone = join(liveDone, text);
                         showLive(liveDone);
@@ -913,7 +1061,7 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
                 } else if (type.equals("partial")) {
                     String open = words(ev.optJSONArray("open"));
                     String tail = words(ev.optJSONArray("tail"));
-                    String text = open.isEmpty() ? tail : tail.isEmpty() ? open : open + sep() + tail;
+                    String text = edit(open.isEmpty() ? tail : tail.isEmpty() ? open : open + sep() + tail);
                     if (text.isEmpty()) {
                         if (composing) { ic.setComposingText("", 1); composing = false; prefix = null; }
                     } else {
@@ -942,6 +1090,9 @@ public class GoyaIme extends InputMethodService implements Engine.Callback, Mode
         }
         return prefix;
     }
+
+    /** Persian editor on recognized text (Settings → Persian editor, on by default). */
+    private String edit(String t) { return prefs.editor() ? Virastar.clean(t) : t; }
 
     private String sep() { return "zh".equals(prefs.model()) ? "" : " "; }
 

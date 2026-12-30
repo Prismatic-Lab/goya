@@ -16,6 +16,9 @@ public final class Prefs {
     public void setLang(String l) { p.edit().putString("lang", l).apply(); }
     public boolean punctuation() { return p.getBoolean("punct", true); }
     public void setPunctuation(boolean b) { p.edit().putBoolean("punct", b).apply(); }
+    /** Persian editor (Virastar rules: ZWNJ, ی/ک, Persian digits, punctuation spacing), on by default since 0.4.0. */
+    public boolean editor() { return p.getBoolean("editor", true); }
+    public void setEditor(boolean b) { p.edit().putBoolean("editor", b).apply(); }
     public boolean haptic() { return p.getBoolean("haptic", true); }
     public void setHaptic(boolean b) { p.edit().putBoolean("haptic", b).apply(); }
     public boolean lowCpu() { return p.getBoolean("lowcpu", false); }

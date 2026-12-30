@@ -128,6 +128,8 @@ public class MainActivity extends AppCompatActivity implements ModelStore.Listen
             }});
         toggle(sl, getString(R.string.opt_punct_title), getString(R.string.opt_punct_sub), prefs.punctuation(),
             new CompoundButton.OnCheckedChangeListener() { public void onCheckedChanged(CompoundButton b, boolean v) { prefs.setPunctuation(v); } });
+        toggle(sl, getString(R.string.opt_editor_title), getString(R.string.opt_editor_sub), prefs.editor(),
+            new CompoundButton.OnCheckedChangeListener() { public void onCheckedChanged(CompoundButton b, boolean v) { prefs.setEditor(v); } });
         toggle(sl, getString(R.string.opt_haptic_title), getString(R.string.opt_haptic_sub), prefs.haptic(),
             new CompoundButton.OnCheckedChangeListener() { public void onCheckedChanged(CompoundButton b, boolean v) { prefs.setHaptic(v); } });
         toggle(sl, getString(R.string.opt_lowcpu_title), getString(R.string.opt_lowcpu_sub), prefs.lowCpu(),

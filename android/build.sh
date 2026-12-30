@@ -7,11 +7,11 @@
 # (--key-pass is omitted on purpose: apksigner reads a second line when both point at one file; PKCS12 key pw = store pw)
 set -e
 cd $(dirname $0)
-VERSION_NAME=0.3.2
-VERSION_CODE=5
+VERSION_NAME=0.4.0
+VERSION_CODE=6
 T=${TOOLS:-/workspace/work/android}
 JAVA=$T/jdk/bin; AAPT2=$T/armtools/build-tools/aapt2
-AJAR=$T/plat/android-34/android.jar; LIB=$T/bt/android-14/lib
+AJAR=${AJAR:-$T/plat/android-34/android.jar}; LIB=${LIB:-$T/bt/android-14/lib}
 SIGN_KS=${SIGN_KS:-/workspace/work/signing/sivr-release.jks}
 SIGN_PASS=${SIGN_PASS:-/workspace/work/signing/.pass}
 SIGN_ALIAS=${SIGN_ALIAS:-sivr}

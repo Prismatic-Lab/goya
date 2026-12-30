@@ -126,4 +126,7 @@
   <string name="lang_zh">Chinese</string>
   <string name="lang_join">" + "</string>
   <string name="mb">%1$s MB</string>
+  <string name="opt_editor_title">Persian editor</string>
+  <string name="opt_editor_sub">Fix half-spaces (می‌روم، کتاب‌ها), ی/ک, Persian digits and punctuation spacing</string>
+  <string name="st_select_mode">Selection mode: drag to select · tap to exit</string>
 </resources>

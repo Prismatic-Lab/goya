@@ -1,3 +1,8 @@
 /target
 /dist
 *.zip
+/android/build
+/android/dist
+/android/deps/ex
+/android/deps/m2
+out/

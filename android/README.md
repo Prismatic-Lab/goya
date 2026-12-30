@@ -1,4 +1,4 @@
-# گویا (Goya) — offline Persian voice keyboard for Android — v0.3.2
+# گویا (Goya) — offline Persian voice keyboard for Android — v0.4.0
 
 An Android input method (IME) that types what you say, fully on-device, using Telegram's open-source speech engine
 [tinyasr](https://github.com/dkaraush/tinyasr) (Zipformer2 transducer, int4, streaming with live re-decodes, Silero VAD,
@@ -116,7 +116,17 @@ to install over the previous one.
 - `store/StoreTest.java`: ModelStore download → cancel mid-way → resume with Range → sha256 → gunzip → manifest, then a
   fresh process sees the model as ready without downloading (what happens after an app update).
 
+- `virastar/run.sh`: Persian editor rules + idempotence + commit-boundary joints (plain JDK).
+
 ## Versions
+- **0.4.0** (code 6): **Persian editor** (`ime/Virastar.java`, Settings → ویراستار فارسی, on by default): rule-based
+  cleanup of recognized Persian text in the spirit of Virastar: ZWNJ for می/نمی + verb and ها/های/تر/ترین suffixes
+  (also when split across two commits), Arabic ك ي → ک ی, Latin , ; ? → ، ؛ ؟, no space before closing marks,
+  Persian digits (not inside Latin words like mp3), repeated spaces. Idempotent, no model, ~0 KB.
+  **Touchpad selection mode**: double-tap the touchpad key (either layout) to turn it on (key turns primary); dragging
+  then extends a selection from where the cursor was (anchor fixed, focus moves with the same bidi rule; vertical =
+  shift+up/down). A single tap on the touchpad leaves selection mode (the selection stays). A double-tap whose second
+  touch keeps dragging selects in one gesture. Build: `AJAR`/`LIB` env overrides for other SDK/build-tools versions.
 - **0.3.2** (code 5): touchpad key moved into the middle of the punctuation row (`؟ ! ، [touchpad] . : ؛`; `«` `»`
   and English `"` `'` removed, `:` added); space bar alone on the bottom row, full width.
 - **0.3.1** (code 4): cursor touchpad (trackpad-like, expanded + compact, space drag/hold), app language setting (System / فارسی /
